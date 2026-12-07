@@ -14,14 +14,17 @@ Application web de pronostics sportifs : un combiné gratuit chaque jour, des co
 | --- | --- |
 | `/` | Présentation, pronostic gratuit du jour, VIP, historique récent, statistiques |
 | `/historique` | Historique complet, filtres par type et par statut |
-| `/admin` | Espace administrateur (publication, résultats, achats) |
+| `/admin` | Espace administrateur : tableau de bord (visiteurs, revenus, abonnés), pronostics, paiements, membres |
+| `/compte` | Compte client : inscription, connexion, abonnement VIP |
 | `/acces/<jeton>` | Lien personnel qui redonne l'accès VIP sur un autre appareil |
 
 ## Règles de fonctionnement
 
-- Un pronostic n'apparaît sur le site qu'une fois **validé** et à son **heure de publication** (9h00 par défaut, heure de Douala). Il peut être préparé la veille.
+- Un pronostic publié apparaît **immédiatement** sur le site. On peut aussi le programmer à une date et une heure (heure de Douala), ou le garder en brouillon.
 - Gratuit : 2 à 3 matchs, cote totale d'au moins 5.00. VIP : 5 à 7 matchs (cote minimale réglable avec `vip_min_odds`, 0 = aucune). Ces règles sont vérifiées à la validation (valeurs modifiables dans la table `settings`).
-- Un pronostic publié ne peut plus être supprimé ni repassé en brouillon : la base de données le refuse. L'historique reste complet, gagnants comme perdants.
+- Les pronostics des jours passés passent automatiquement dans l'historique. L'administrateur peut supprimer un pronostic manuellement.
+- Pour s'abonner, le client crée un compte (e-mail et mot de passe, stocké sous forme d'empreinte PBKDF2).
+- L'audience est mesurée sans cookie : un visiteur = une empreinte anonyme par jour (IP et navigateur hachés).
 - Le statut du combiné se calcule à partir des sélections : **Gagné** si toutes sont gagnantes (les sélections annulées sont ignorées), **Perdu** dès qu'une est perdante, **En cours** sinon. **Annulé** peut être forcé.
 - Le contenu d'un VIP n'est jamais envoyé au navigateur sans abonnement actif. Les VIP des jours précédents sont visibles en entier dans l'historique.
 - L'accès VIP est accordé seulement après confirmation du prestataire de paiement (vérification de signature et contrôle du statut).
@@ -38,7 +41,8 @@ Créer la base : exécuter les fichiers de `migrations/` dans l'ordre sur la bas
 
 ```bash
 npx wrangler secret put DATABASE_URL          # chaîne de connexion Neon
-npx wrangler secret put ADMIN_PASSWORD        # mot de passe de l'espace /admin
+npx wrangler secret put ADMIN_EMAIL           # e-mail de connexion à /admin
+npx wrangler secret put ADMIN_PASSWORD_HASH   # empreinte du mot de passe admin (format pbkdf2$...)
 npx wrangler secret put SESSION_SECRET        # longue chaîne aléatoire
 npx wrangler secret put API_TOKEN             # jeton pour l'API de publication
 npx wrangler secret put NOTCHPAY_PUBLIC_KEY   # clé publique NotchPay

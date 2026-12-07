@@ -113,15 +113,19 @@ export function subscribeBox(ctx: Ctx, o: { price: number; days: number; pay: Pa
     </div>
     <div class="sub-right">
       ${o.error ? html`<div class="alert err">${o.error}</div>` : ''}
-      ${any ? html`<form class="pay-form" method="post" action="/vip/abonnement">
-          <label class="sr" for="sub-email">${tr.your_email}</label>
-          <input id="sub-email" type="email" name="email" required placeholder="${tr.your_email}" autocomplete="email">
-          ${o.pay.card ? html`<button class="btn btn-gold btn-block" name="method" value="card" type="submit">${icon.card()}${tr.pay_card}</button>` : ''}
-          ${o.pay.crypto ? html`<button class="btn btn-ghost btn-block" name="method" value="crypto" type="submit">${icon.zap()}${tr.pay_crypto}</button>` : ''}
-        </form>
-        <div class="pay-methods"><span>${icon.shield()}${tr.pay_secure}</span><span>${icon.zap()}${tr.instant_access}</span></div>`
-      : html`<div class="alert info">${tr.pay_unavailable}</div>
-        <a class="btn btn-tg btn-block" href="${ctx.env.TELEGRAM_URL}" target="_blank" rel="noopener">${icon.telegram()}${tr.join_telegram}</a>`}
+      ${!any ? html`<div class="alert info">${tr.pay_unavailable}</div>
+          <a class="btn btn-tg btn-block" href="${ctx.env.TELEGRAM_URL}" target="_blank" rel="noopener">${icon.telegram()}${tr.join_telegram}</a>`
+        : !ctx.user ? html`<p class="muted" style="margin-top:0">${tr.subscribe_login}</p>
+          <div class="pay-form">
+            <a class="btn btn-gold btn-block" href="/compte/inscription?suite=abonnement">${icon.user()}${tr.signup}</a>
+            <a class="btn btn-ghost btn-block" href="/compte/connexion?suite=abonnement">${tr.login}</a>
+          </div>`
+        : html`<form class="pay-form" method="post" action="/vip/abonnement">
+            <p class="muted" style="margin:0">${ctx.user.email}</p>
+            ${o.pay.card ? html`<button class="btn btn-gold btn-block" name="method" value="card" type="submit">${icon.card()}${tr.pay_card}</button>` : ''}
+            ${o.pay.crypto ? html`<button class="btn btn-ghost btn-block" name="method" value="crypto" type="submit">${icon.zap()}${tr.pay_crypto}</button>` : ''}
+          </form>
+          <div class="pay-methods"><span>${icon.shield()}${tr.pay_secure}</span><span>${icon.zap()}${tr.instant_access}</span></div>`}
     </div>
   </div>`;
 }

@@ -220,9 +220,117 @@ export async function saveResults(env: Env, tipId: number, results: Record<numbe
   await sql.transaction(queries);
 }
 
-/** Supprime uniquement un brouillon jamais publié (la base refuse le reste). */
-export async function deleteDraft(env: Env, tipId: number): Promise<void> {
-  await db(env).query('DELETE FROM tips WHERE id = $1 AND NOT is_published', [tipId]);
+/** Supprime un pronostic et ses matchs (action manuelle de l'administrateur). */
+export async function deleteTip(env: Env, tipId: number): Promise<void> {
+  await db(env).query('DELETE FROM tips WHERE id = $1', [tipId]);
+}
+
+// ---------- Comptes clients ----------
+
+export type User = { id: number; email: string; password_hash: string; created_at: string; last_login_at: string | null };
+
+export async function findUserByEmail(env: Env, email: string): Promise<User | null> {
+  const r = (await db(env).query('SELECT * FROM users WHERE email = $1', [email])) as Row[];
+  return r.length ? (r[0] as User) : null;
+}
+
+export async function getUser(env: Env, id: number): Promise<User | null> {
+  const r = (await db(env).query('SELECT * FROM users WHERE id = $1', [id])) as Row[];
+  return r.length ? (r[0] as User) : null;
+}
+
+export async function createUser(env: Env, email: string, passwordHash: string): Promise<User | null> {
+  const r = (await db(env).query(
+    'INSERT INTO users (email, password_hash, last_login_at) VALUES ($1, $2, now()) ON CONFLICT (email) DO NOTHING RETURNING *',
+    [email, passwordHash],
+  )) as Row[];
+  return r.length ? (r[0] as User) : null;
+}
+
+export async function touchLogin(env: Env, id: number): Promise<void> {
+  await db(env).query('UPDATE users SET last_login_at = now() WHERE id = $1', [id]);
+}
+
+export async function userActiveUntil(env: Env, userId: number): Promise<string | null> {
+  const r = (await db(env).query(
+    `SELECT max(expires_at) AS until FROM purchases WHERE status = 'paid' AND user_id = $1 AND expires_at > now()`,
+    [userId],
+  )) as Row[];
+  return r[0]?.until ? new Date(r[0].until).toISOString() : null;
+}
+
+export async function userPurchases(env: Env, userId: number): Promise<Purchase[]> {
+  const r = (await db(env).query('SELECT * FROM purchases WHERE user_id = $1 ORDER BY created_at DESC LIMIT 50', [userId])) as Row[];
+  return r.map(toPurchase);
+}
+
+export type Member = { id: number; email: string; created_at: string; last_login_at: string | null; until: string | null; paid_total: number };
+
+export async function listMembers(env: Env, limit = 300): Promise<Member[]> {
+  const r = (await db(env).query(
+    `SELECT u.id, u.email, u.created_at, u.last_login_at,
+       (SELECT max(expires_at) FROM purchases p WHERE p.user_id = u.id AND p.status = 'paid' AND p.expires_at > now()) AS until,
+       coalesce((SELECT sum(amount) FROM purchases p WHERE p.user_id = u.id AND p.status = 'paid'), 0) AS paid_total
+     FROM users u ORDER BY u.created_at DESC LIMIT $1`,
+    [limit],
+  )) as Row[];
+  return r.map((x) => ({
+    id: x.id, email: x.email, created_at: new Date(x.created_at).toISOString(),
+    last_login_at: x.last_login_at ? new Date(x.last_login_at).toISOString() : null,
+    until: x.until ? new Date(x.until).toISOString() : null, paid_total: Number(x.paid_total),
+  }));
+}
+
+// ---------- Visites ----------
+
+export async function recordVisit(env: Env, v: { day: string; path: string; visitor: string; country: string | null; referrer: string | null; device: string; lang: string }): Promise<void> {
+  await db(env).query(
+    'INSERT INTO visits (day, path, visitor, country, referrer, device, lang) VALUES ($1,$2,$3,$4,$5,$6,$7)',
+    [v.day, v.path, v.visitor, v.country, v.referrer, v.device, v.lang],
+  );
+}
+
+export type Dashboard = {
+  visitors: { today: number; d7: number; d30: number }; views: { today: number; d30: number };
+  daily: { day: string; visitors: number; views: number }[];
+  pages: { label: string; n: number }[]; countries: { label: string; n: number }[];
+  referrers: { label: string; n: number }[]; devices: { label: string; n: number }[];
+  revenue: { total: number; month: number; count: number }; activeSubs: number; members: number; newMembers7: number;
+};
+
+export async function getDashboard(env: Env, today: string): Promise<Dashboard> {
+  const sql = db(env);
+  const n = (rows: Row[], k = 'n') => Number(rows[0]?.[k] ?? 0);
+  const [vt, v7, v30, pv, daily, pages, countries, refs, devices, rev, subs, mem] = await Promise.all([
+    sql.query('SELECT count(DISTINCT visitor) n, count(*) views FROM visits WHERE day = $1', [today]),
+    sql.query(`SELECT count(DISTINCT visitor) n FROM visits WHERE day > $1::date - 7`, [today]),
+    sql.query(`SELECT count(DISTINCT visitor) n, count(*) views FROM visits WHERE day > $1::date - 30`, [today]),
+    sql.query('SELECT 1'),
+    sql.query(`SELECT d::date AS day, coalesce(v.visitors, 0) visitors, coalesce(v.views, 0) views
+               FROM generate_series($1::date - 13, $1::date, interval '1 day') d
+               LEFT JOIN (SELECT day, count(DISTINCT visitor) visitors, count(*) views FROM visits WHERE day > $1::date - 14 GROUP BY day) v ON v.day = d::date
+               ORDER BY d`, [today]),
+    sql.query(`SELECT path label, count(*) n FROM visits WHERE day > $1::date - 30 GROUP BY path ORDER BY n DESC LIMIT 8`, [today]),
+    sql.query(`SELECT coalesce(country, 'Inconnu') label, count(DISTINCT visitor) n FROM visits WHERE day > $1::date - 30 GROUP BY 1 ORDER BY n DESC LIMIT 8`, [today]),
+    sql.query(`SELECT coalesce(referrer, 'Accès direct') label, count(DISTINCT visitor) n FROM visits WHERE day > $1::date - 30 GROUP BY 1 ORDER BY n DESC LIMIT 8`, [today]),
+    sql.query(`SELECT device label, count(DISTINCT visitor) n FROM visits WHERE day > $1::date - 30 GROUP BY 1 ORDER BY n DESC`, [today]),
+    sql.query(`SELECT coalesce(sum(amount) FILTER (WHERE status = 'paid'), 0) total,
+                      coalesce(sum(amount) FILTER (WHERE status = 'paid' AND paid_at >= date_trunc('month', now())), 0) month_total,
+                      count(*) FILTER (WHERE status = 'paid' AND provider <> 'manuel') count FROM purchases`),
+    sql.query(`SELECT count(DISTINCT coalesce(user_id::text, email)) n FROM purchases WHERE status = 'paid' AND expires_at > now()`),
+    sql.query(`SELECT count(*) n, count(*) FILTER (WHERE created_at > now() - interval '7 days') new7 FROM users`),
+  ]);
+  void pv;
+  const list = (rows: Row[]) => rows.map((r) => ({ label: String(r.label), n: Number(r.n) }));
+  const r0 = (rev as Row[])[0] ?? {};
+  return {
+    visitors: { today: n(vt as Row[]), d7: n(v7 as Row[]), d30: n(v30 as Row[]) },
+    views: { today: n(vt as Row[], 'views'), d30: n(v30 as Row[], 'views') },
+    daily: (daily as Row[]).map((r) => ({ day: new Date(r.day).toISOString().slice(0, 10), visitors: Number(r.visitors), views: Number(r.views) })),
+    pages: list(pages as Row[]), countries: list(countries as Row[]), referrers: list(refs as Row[]), devices: list(devices as Row[]),
+    revenue: { total: Number(r0.total ?? 0), month: Number(r0.month_total ?? 0), count: Number(r0.count ?? 0) },
+    activeSubs: n(subs as Row[]), members: n(mem as Row[]), newMembers7: n(mem as Row[], 'new7'),
+  };
 }
 
 // ---------- Abonnements VIP ----------
@@ -238,12 +346,12 @@ function toPurchase(r: Row): Purchase {
   return { ...r, amount: Number(r.amount), created_at: d(r.created_at)!, paid_at: d(r.paid_at), expires_at: d(r.expires_at) } as Purchase;
 }
 
-export async function createPurchase(env: Env, p: { email: string; provider: string; amount: number; currency: string; access_token: string; days: number; status?: string }): Promise<Purchase> {
+export async function createPurchase(env: Env, p: { email: string; provider: string; amount: number; currency: string; access_token: string; days: number; status?: string; user_id?: number | null }): Promise<Purchase> {
   const r = (await db(env).query(
-    `INSERT INTO purchases (email, provider, amount, currency, access_token, days, status, paid_at, expires_at)
-     VALUES ($1,$2,$3,$4,$5,$6,$7, CASE WHEN $7 = 'paid' THEN now() END, CASE WHEN $7 = 'paid' THEN now() + make_interval(days => $6) END)
+    `INSERT INTO purchases (email, provider, amount, currency, access_token, days, status, user_id, paid_at, expires_at)
+     VALUES ($1,$2,$3,$4,$5,$6,$7,$8, CASE WHEN $7 = 'paid' THEN now() END, CASE WHEN $7 = 'paid' THEN now() + make_interval(days => $6) END)
      RETURNING *`,
-    [p.email, p.provider, p.amount, p.currency, p.access_token, p.days, p.status ?? 'pending'],
+    [p.email, p.provider, p.amount, p.currency, p.access_token, p.days, p.status ?? 'pending', p.user_id ?? null],
   )) as Row[];
   return toPurchase(r[0]);
 }

@@ -3,7 +3,7 @@ import { icon } from '../icons';
 import { LANGS, LANG_NAMES, type Lang, type T } from '../i18n';
 import type { Env } from '../types';
 
-export type Ctx = { env: Env; lang: Lang; tr: T; tz: string; url: URL };
+export type Ctx = { env: Env; lang: Lang; tr: T; tz: string; url: URL; user: { id: number; email: string } | null };
 
 function langSwitcher(ctx: Ctx) {
   const opts = LANGS.map((l) => html`<option value="${l}" ${l === ctx.lang ? raw('selected') : ''}>${LANG_NAMES[l]}</option>`);
@@ -35,7 +35,7 @@ ${opts.refresh ? raw(`<meta http-equiv="refresh" content="${opts.refresh}">`) : 
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/css/app.css?v=4">
+<link rel="stylesheet" href="/css/app.css?v=5">
 </head>
 <body>
 <header class="top">
@@ -50,6 +50,7 @@ ${opts.refresh ? raw(`<meta http-equiv="refresh" content="${opts.refresh}">`) : 
       <a class="hide-sm" href="/historique">${tr.nav_history}</a>
       <a class="hide-sm" href="/#stats">${tr.nav_stats}</a>
       ${langSwitcher(ctx)}
+      <a class="btn btn-ghost btn-sm nav-account" href="${ctx.user ? '/compte' : '/compte/connexion'}">${icon.user()}<span>${ctx.user ? tr.account : tr.login}</span></a>
       <a class="btn btn-tg btn-sm" href="${env.TELEGRAM_URL}" target="_blank" rel="noopener">${icon.telegram()}<span>Telegram</span></a>
     </nav>
   </div>

@@ -7,7 +7,11 @@ import { todayIn, localToIso } from './time';
 import { layout, type Ctx } from './views/layout';
 import { homePage, historyPage, paymentReturnPage } from './views/pages';
 import * as Admin from './views/admin';
-import { ADMIN_COOKIE, checkPassword, checkSession, createSession, randomToken } from './auth';
+import {
+  ADMIN_COOKIE, USER_COOKIE, USER_SESSION_MAX_AGE, checkAdminLogin, checkSession, createSession, createUserSession,
+  hashPassword, randomToken, readUserSession, sha256Hex, verifyPassword,
+} from './auth';
+import { accountPage, authPage } from './views/account';
 import {
   payOptions, startCheckout, notchpayStatus, verifyNotchpay, verifyNowpayments, nowpaymentsState, type Method,
 } from './payments';
@@ -22,12 +26,30 @@ const STATUSES: Status[] = ['pending', 'won', 'lost', 'void'];
 
 // ---------- Outils ----------
 
-function ctxOf(c: Context<App>): Ctx {
+async function ctxOf(c: Context<App>): Promise<Ctx> {
   const url = new URL(c.req.url);
   const q = url.searchParams.get('lang');
   const lang = pickLang(q, getCookie(c, LANG_COOKIE), c.req.header('accept-language'));
   if (q && q === lang) setCookie(c, LANG_COOKIE, lang, { path: '/', maxAge: 60 * 60 * 24 * 365, sameSite: 'Lax', secure: url.protocol === 'https:' });
-  return { env: c.env, lang, tr: translate(lang), tz: c.env.TIMEZONE || 'Africa/Douala', url };
+  const uid = await readUserSession(c.env, getCookie(c, USER_COOKIE));
+  const u = uid ? await DB.getUser(c.env, uid) : null;
+  return { env: c.env, lang, tr: translate(lang), tz: c.env.TIMEZONE || 'Africa/Douala', url, user: u ? { id: u.id, email: u.email } : null };
+}
+
+async function setUserCookie(c: Context<App>, userId: number) {
+  setCookie(c, USER_COOKIE, await createUserSession(c.env, userId), {
+    path: '/', httpOnly: true, sameSite: 'Lax', secure: new URL(c.req.url).protocol === 'https:', maxAge: USER_SESSION_MAX_AGE,
+  });
+}
+
+/** Fin d'accès VIP : liens d'accès enregistrés sur l'appareil ou abonnement du compte connecté. */
+async function vipUntil(c: Context<App>, ctx: Ctx): Promise<string | null> {
+  const [a, b] = await Promise.all([
+    DB.activeUntil(c.env, vipTokens(c)),
+    ctx.user ? DB.userActiveUntil(c.env, ctx.user.id) : Promise.resolve(null),
+  ]);
+  if (a && b) return a > b ? a : b;
+  return a ?? b;
 }
 
 function vipTokens(c: Context<App>): string[] {
@@ -53,10 +75,40 @@ app.use('*', async (c, next) => {
   c.header('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
 });
 
+// ---------- Mesure d'audience (sans cookie) ----------
+
+const BOT_RE = /bot|crawl|spider|slurp|preview|facebookexternalhit|whatsapp|telegram|curl|wget|python|headless|monitor/i;
+
+app.use('*', async (c, next) => {
+  await next();
+  try {
+    const url = new URL(c.req.url);
+    const p = url.pathname;
+    if (c.req.method !== 'GET' || c.res.status !== 200) return;
+    if (!(p === '/' || p === '/historique' || p.startsWith('/compte'))) return;
+    const ua = c.req.header('user-agent') ?? '';
+    if (!ua || BOT_RE.test(ua)) return;
+    const tz = c.env.TIMEZONE || 'Africa/Douala';
+    const day = todayIn(tz);
+    const ip = c.req.header('cf-connecting-ip') ?? '';
+    const visitor = (await sha256Hex(`${day}|${ip}|${ua}|${c.env.SESSION_SECRET}`)).slice(0, 20);
+    const ref = c.req.header('referer');
+    let refHost: string | null = null;
+    if (ref) { try { const h = new URL(ref).hostname.replace(/^www\./, ''); if (h !== url.hostname) refHost = h; } catch { /* ignore */ } }
+    const country = ((c.req.raw as any).cf?.country as string | undefined) ?? c.req.header('cf-ipcountry') ?? null;
+    const device = /mobile|android|iphone/i.test(ua) ? 'Mobile' : /ipad|tablet/i.test(ua) ? 'Tablette' : 'Ordinateur';
+    const lang = getCookie(c, LANG_COOKIE) ?? (c.req.header('accept-language') ?? '').slice(0, 2);
+    const task = DB.recordVisit(c.env, { day, path: p, visitor, country, referrer: refHost, device, lang }).catch((e) => console.error('visit', e));
+    try { c.executionCtx.waitUntil(task); } catch { await task; }
+  } catch (e) {
+    console.error('visit', e);
+  }
+});
+
 // ---------- Pages publiques ----------
 
 app.get('/', async (c) => {
-  const ctx = ctxOf(c);
+  const ctx = await ctxOf(c);
   const today = todayIn(ctx.tz);
   const [free, vip, history, stats, nextAt, settings, until] = await Promise.all([
     DB.getVisibleTipsForDate(c.env, today, 'free'),
@@ -65,7 +117,7 @@ app.get('/', async (c) => {
     DB.getStats(c.env, today),
     DB.getNextPublishAt(c.env, today),
     DB.getSettings(c.env),
-    DB.activeUntil(c.env, vipTokens(c)),
+    vipUntil(c, ctx),
   ]);
   // Sans abonnement actif, le contenu des VIP du jour ne part jamais dans le HTML.
   const vipSafe = until ? vip : vip.map((t) => ({ ...t, analysis: null, selections: t.selections.map(() => ({} as Selection)) }));
@@ -78,7 +130,7 @@ app.get('/', async (c) => {
 });
 
 app.get('/historique', async (c) => {
-  const ctx = ctxOf(c);
+  const ctx = await ctxOf(c);
   const kind = (['free', 'vip'] as const).find((k) => k === c.req.query('type'));
   const status = STATUSES.find((s) => s === c.req.query('statut'));
   const page = Math.max(1, Number(c.req.query('page')) || 1);
@@ -90,11 +142,11 @@ app.get('/historique', async (c) => {
 // ---------- Paiement VIP ----------
 
 app.post('/vip/abonnement', async (c) => {
-  const ctx = ctxOf(c);
+  const ctx = await ctxOf(c);
+  if (!ctx.user) return c.redirect('/compte/inscription?suite=abonnement', 303);
   const body = await c.req.parseBody();
-  const email = String(body.email ?? '').trim().toLowerCase();
+  const email = ctx.user.email;
   const method = (body.method === 'crypto' ? 'crypto' : 'card') as Method;
-  if (!isEmail(email)) return c.redirect('/?erreur=email#abonnement', 303);
   if (!payOptions(c.env)[method]) return c.redirect('/?erreur=paiement#abonnement', 303);
 
   const settings = await DB.getSettings(c.env);
@@ -102,6 +154,7 @@ app.post('/vip/abonnement', async (c) => {
   const days = Number(settings.vip_period_days ?? 30);
   const purchase = await DB.createPurchase(c.env, {
     email, provider: method === 'card' ? 'notchpay' : 'nowpayments', amount: price, currency: 'USD', access_token: randomToken(), days,
+    user_id: ctx.user.id,
   });
   try {
     const checkout = await startCheckout(c.env, method, {
@@ -117,7 +170,7 @@ app.post('/vip/abonnement', async (c) => {
 });
 
 app.get('/paiement/retour', async (c) => {
-  const ctx = ctxOf(c);
+  const ctx = await ctxOf(c);
   const pid = c.req.query('p') ?? '';
   if (!/^[0-9a-f-]{36}$/i.test(pid)) return c.redirect('/', 302);
   let p = await DB.getPurchase(c.env, pid);
@@ -143,6 +196,65 @@ app.get('/acces/:token', async (c) => {
     }
   }
   return c.redirect('/', 302);
+});
+
+// ---------- Comptes clients ----------
+
+function nextUrl(c: Context<App>) {
+  return c.req.query('suite') === 'abonnement' ? '/#abonnement' : '/compte';
+}
+
+app.get('/compte', async (c) => {
+  const ctx = await ctxOf(c);
+  if (!ctx.user) return c.redirect('/compte/connexion', 302);
+  const [until, purchases] = await Promise.all([vipUntil(c, ctx), DB.userPurchases(c.env, ctx.user.id)]);
+  return c.html(accountPage(ctx, { email: ctx.user.email, until, purchases }).toString());
+});
+
+app.get('/compte/inscription', async (c) => {
+  const ctx = await ctxOf(c);
+  if (ctx.user) return c.redirect(nextUrl(c), 302);
+  return c.html(authPage(ctx, 'signup', { next: c.req.query('suite') }).toString());
+});
+
+app.post('/compte/inscription', async (c) => {
+  const ctx = await ctxOf(c);
+  const body = await c.req.parseBody();
+  const email = String(body.email ?? '').trim().toLowerCase();
+  const password = String(body.password ?? '');
+  const next = c.req.query('suite');
+  if (!isEmail(email)) return c.html(authPage(ctx, 'signup', { error: ctx.tr.invalid_email, email, next }).toString(), 422);
+  if (password.length < 8 || password.length > 200) return c.html(authPage(ctx, 'signup', { error: ctx.tr.err_pw, email, next }).toString(), 422);
+  const user = await DB.createUser(c.env, email, await hashPassword(password));
+  if (!user) return c.html(authPage(ctx, 'login', { error: ctx.tr.err_exists, email, next }).toString(), 409);
+  await setUserCookie(c, user.id);
+  return c.redirect(nextUrl(c), 303);
+});
+
+app.get('/compte/connexion', async (c) => {
+  const ctx = await ctxOf(c);
+  if (ctx.user) return c.redirect(nextUrl(c), 302);
+  return c.html(authPage(ctx, 'login', { next: c.req.query('suite') }).toString());
+});
+
+app.post('/compte/connexion', async (c) => {
+  const ctx = await ctxOf(c);
+  const body = await c.req.parseBody();
+  const email = String(body.email ?? '').trim().toLowerCase();
+  const password = String(body.password ?? '');
+  const user = isEmail(email) ? await DB.findUserByEmail(c.env, email) : null;
+  if (!user || !(await verifyPassword(password, user.password_hash))) {
+    await new Promise((r) => setTimeout(r, 600));
+    return c.html(authPage(ctx, 'login', { error: ctx.tr.err_login, email, next: c.req.query('suite') }).toString(), 401);
+  }
+  await DB.touchLogin(c.env, user.id);
+  await setUserCookie(c, user.id);
+  return c.redirect(nextUrl(c), 303);
+});
+
+app.post('/compte/deconnexion', (c) => {
+  deleteCookie(c, USER_COOKIE, { path: '/' });
+  return c.redirect('/', 303);
 });
 
 app.post('/webhooks/notchpay', async (c) => {
@@ -236,7 +348,10 @@ function parseForm(body: Record<string, unknown>, tz: string, settings: Record<s
     };
   });
   let publishAt = '';
-  try { publishAt = localToIso(String(body.publish_date ?? ''), String(body.publish_time ?? '09:00'), tz); } catch { publishAt = ''; }
+  const pDate = String(body.publish_date ?? '').trim();
+  const pTime = String(body.publish_time ?? '').trim();
+  if (!pDate && !pTime) publishAt = new Date(Date.now() - 1000).toISOString();
+  else { try { publishAt = localToIso(pDate || todayIn(tz), pTime || '00:00', tz); } catch { publishAt = ''; } }
   const input: DB.TipInput = {
     kind,
     tip_date: String(body.tip_date ?? ''),
@@ -274,9 +389,9 @@ admin.get('/login', (c) => c.html(Admin.loginPage().toString()));
 
 admin.post('/login', async (c) => {
   const body = await c.req.parseBody();
-  if (!(await checkPassword(c.env, String(body.password ?? '')))) {
+  if (!(await checkAdminLogin(c.env, String(body.email ?? ''), String(body.password ?? '')))) {
     await new Promise((r) => setTimeout(r, 800));
-    return c.html(Admin.loginPage('Mot de passe incorrect.').toString(), 401);
+    return c.html(Admin.loginPage('E-mail ou mot de passe incorrect.').toString(), 401);
   }
   setCookie(c, ADMIN_COOKIE, await createSession(c.env), {
     path: '/', httpOnly: true, sameSite: 'Strict', secure: new URL(c.req.url).protocol === 'https:', maxAge: 12 * 3600,
@@ -288,10 +403,22 @@ admin.post('/logout', (c) => { deleteCookie(c, ADMIN_COOKIE, { path: '/' }); ret
 
 admin.get('/', async (c) => {
   const tz = c.env.TIMEZONE;
+  const today = todayIn(tz);
+  const [dash, purchases] = await Promise.all([DB.getDashboard(c.env, today), DB.listPurchases(c.env, 8)]);
+  return c.html(Admin.dashboardPage({ dash, purchases, tz, today }).toString());
+});
+
+admin.get('/pronostics', async (c) => {
+  const tz = c.env.TIMEZONE;
   const page = Math.max(1, Number(c.req.query('page')) || 1);
   const { tips, total } = await DB.adminListTips(c.env, page);
-  const flash = c.req.query('ok') === '1' ? 'Pronostic enregistré.' : c.req.query('ok') === 'del' ? 'Brouillon supprimé.' : undefined;
-  return c.html(Admin.dashboardPage({ tips, total, page, tz, today: todayIn(tz), flash }).toString());
+  const flash = c.req.query('ok') === '1' ? 'Pronostic enregistré.' : c.req.query('ok') === 'del' ? 'Pronostic supprimé.' : undefined;
+  return c.html(Admin.tipsPage({ tips, total, page, tz, today: todayIn(tz), flash }).toString());
+});
+
+admin.get('/membres', async (c) => {
+  const members = await DB.listMembers(c.env);
+  return c.html(Admin.membersPage({ members, tz: c.env.TIMEZONE }).toString());
 });
 
 async function editorProps(c: Context<App>) {
@@ -310,7 +437,7 @@ admin.post('/pronostics', async (c) => {
   const { input, errors } = parseForm(await c.req.parseBody({ all: true }), p.tz, p.settings);
   if (errors.length) return c.html(Admin.editorPage({ ...p, errors, tip: input as any }).toString(), 422);
   await DB.saveTip(c.env, input);
-  return c.redirect('/admin?ok=1', 303);
+  return c.redirect('/admin/pronostics?ok=1', 303);
 });
 
 admin.get('/pronostics/:id', async (c) => {
@@ -327,15 +454,14 @@ admin.post('/pronostics/:id', async (c) => {
   const p = await editorProps(c);
   const { input, errors } = parseForm(await c.req.parseBody({ all: true }), p.tz, p.settings);
   // Un pronostic déjà publié reste publié : l'historique ne se masque pas.
-  if (existing.is_published && !input.is_published) errors.push('Un pronostic publié ne peut pas être repassé en brouillon.');
   if (errors.length) return c.html(Admin.editorPage({ ...p, errors, tip: { ...input, id } as any }).toString(), 422);
   await DB.saveTip(c.env, input, id);
-  return c.redirect('/admin?ok=1', 303);
+  return c.redirect('/admin/pronostics?ok=1', 303);
 });
 
 admin.post('/pronostics/:id/supprimer', async (c) => {
-  await DB.deleteDraft(c.env, Number(c.req.param('id')));
-  return c.redirect('/admin?ok=del', 303);
+  await DB.deleteTip(c.env, Number(c.req.param('id')));
+  return c.redirect('/admin/pronostics?ok=del', 303);
 });
 
 admin.get('/pronostics/:id/resultats', async (c) => {
@@ -369,7 +495,8 @@ admin.post('/achats/manuel', async (c) => {
   const email = String(body.email ?? '').trim().toLowerCase();
   const days = Math.min(366, Math.max(1, Number(body.days) || 30));
   if (!isEmail(email)) return c.redirect('/admin/achats', 303);
-  await DB.createPurchase(c.env, { email, provider: 'manuel', amount: 0, currency: 'USD', access_token: randomToken(), days, status: 'paid' });
+  const member = await DB.findUserByEmail(c.env, email);
+  await DB.createPurchase(c.env, { email, provider: 'manuel', amount: 0, currency: 'USD', access_token: randomToken(), days, status: 'paid', user_id: member?.id ?? null });
   return c.redirect('/admin/achats?ok=1', 303);
 });
 
@@ -397,8 +524,8 @@ api.post('/pronostics', async (c) => {
   if (!b || !Array.isArray(b.selections)) return c.json({ error: 'invalid body' }, 400);
   const s = await DB.getSettings(c.env);
   const form: Record<string, unknown> = {
-    kind: b.kind, tip_date: b.tip_date ?? todayIn(c.env.TIMEZONE), publish_date: b.publish_date ?? b.tip_date ?? todayIn(c.env.TIMEZONE),
-    publish_time: b.publish_time ?? '09:00', title: b.title, analysis: b.analysis, status: 'pending',
+    kind: b.kind, tip_date: b.tip_date ?? todayIn(c.env.TIMEZONE), publish_date: b.publish_date ?? '',
+    publish_time: b.publish_time ?? '', title: b.title, analysis: b.analysis, status: 'pending',
     is_published: b.is_published === false ? '' : '1', price_usd: b.price_usd,
   };
   const keys = ['sport', 'competition', 'home_team', 'away_team', 'kick_date', 'kick_time', 'market', 'market_custom', 'pick', 'odds', 'result'];
@@ -414,8 +541,8 @@ api.post('/pronostics', async (c) => {
 
 app.route('/api', api);
 
-app.notFound((c) => {
-  const ctx = ctxOf(c);
+app.notFound(async (c) => {
+  const ctx = await ctxOf(c);
   return c.html(layout(ctx, {
     title: '404',
     body: html`<section class="section"><div class="wrap center"><h2>404</h2><p class="muted"><a href="/">${ctx.tr.back_home}</a></p></div></section>`,

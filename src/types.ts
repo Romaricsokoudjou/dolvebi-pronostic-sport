@@ -1,6 +1,8 @@
 export type Env = {
   DATABASE_URL: string;
-  ADMIN_PASSWORD: string;
+  ADMIN_PASSWORD?: string;
+  ADMIN_EMAIL?: string;
+  ADMIN_PASSWORD_HASH?: string;
   SESSION_SECRET: string;
   API_TOKEN?: string;
   NOTCHPAY_PUBLIC_KEY?: string;
