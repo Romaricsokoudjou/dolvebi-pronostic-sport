@@ -5,6 +5,7 @@ Application web de pronostics sportifs : un combiné gratuit chaque jour, des co
 - Hébergement : Cloudflare Workers (avec fichiers statiques)
 - Base de données : Neon (PostgreSQL)
 - Paiements : NotchPay (carte bancaire et Mobile Money) et NOWPayments (crypto)
+- Accès VIP : abonnement de 30 USD pour 30 jours, donnant accès à tous les pronostics VIP
 - Langues : français, anglais, espagnol, portugais
 
 ## Pages
@@ -14,15 +15,15 @@ Application web de pronostics sportifs : un combiné gratuit chaque jour, des co
 | `/` | Présentation, pronostic gratuit du jour, VIP, historique récent, statistiques |
 | `/historique` | Historique complet, filtres par type et par statut |
 | `/admin` | Espace administrateur (publication, résultats, achats) |
-| `/acces/<jeton>` | Lien personnel qui redonne l'accès à un VIP acheté |
+| `/acces/<jeton>` | Lien personnel qui redonne l'accès VIP sur un autre appareil |
 
 ## Règles de fonctionnement
 
 - Un pronostic n'apparaît sur le site qu'une fois **validé** et à son **heure de publication** (9h00 par défaut, heure de Douala). Il peut être préparé la veille.
-- Gratuit : 2 à 3 matchs, cote totale d'au moins 5.00. VIP : 5 à 7 matchs, cote totale d'au moins 30.00. Ces règles sont vérifiées à la validation (valeurs modifiables dans la table `settings`).
+- Gratuit : 2 à 3 matchs, cote totale d'au moins 5.00. VIP : 5 à 7 matchs (cote minimale réglable avec `vip_min_odds`, 0 = aucune). Ces règles sont vérifiées à la validation (valeurs modifiables dans la table `settings`).
 - Un pronostic publié ne peut plus être supprimé ni repassé en brouillon : la base de données le refuse. L'historique reste complet, gagnants comme perdants.
 - Le statut du combiné se calcule à partir des sélections : **Gagné** si toutes sont gagnantes (les sélections annulées sont ignorées), **Perdu** dès qu'une est perdante, **En cours** sinon. **Annulé** peut être forcé.
-- Le contenu d'un VIP masqué n'est jamais envoyé au navigateur avant paiement. Les VIP des jours précédents sont visibles en entier dans l'historique.
+- Le contenu d'un VIP n'est jamais envoyé au navigateur sans abonnement actif. Les VIP des jours précédents sont visibles en entier dans l'historique.
 - L'accès VIP est accordé seulement après confirmation du prestataire de paiement (vérification de signature et contrôle du statut).
 
 ## Installation
@@ -31,7 +32,7 @@ Application web de pronostics sportifs : un combiné gratuit chaque jour, des co
 npm install
 ```
 
-Créer la base : exécuter `migrations/001_init.sql` sur la base Neon.
+Créer la base : exécuter les fichiers de `migrations/` dans l'ordre sur la base Neon.
 
 ### Secrets (Cloudflare)
 
@@ -82,6 +83,6 @@ Authentification : en-tête `Authorization: Bearer <API_TOKEN>`.
 }
 ```
 
-Types de pari reconnus (traduits automatiquement) : `1x2`, `dc`, `btts`, `ou`, `dnb`, `handicap`, `ht`, `corners`, `scorer`, `winner`, `sets`. Tout autre texte est affiché tel quel.
+Types de pari reconnus (traduits automatiquement) : `1x2`, `dc`, `btts`, `bttsou`, `ou`, `dnb`, `handicap`, `ht`, `corners`, `scorer`, `winner`, `sets`. Tout autre texte est affiché tel quel.
 
 Telegram : https://t.me/dolvebipronosticsport

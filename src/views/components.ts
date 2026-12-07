@@ -1,6 +1,6 @@
 import { html, odds, raw } from '../html';
 import { icon, statusIcon } from '../icons';
-import { LOCALES, marketLabel } from '../i18n';
+import { LOCALES, marketLabel, pickLabel } from '../i18n';
 import type { KindStats, Stats } from '../db';
 import type { Selection, Status, Tip } from '../types';
 import type { Ctx } from './layout';
@@ -29,17 +29,26 @@ export function timeOf(ctx: Ctx, iso: string) {
   return new Intl.DateTimeFormat(LOCALES[ctx.lang], { timeZone: ctx.tz, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(new Date(iso));
 }
 
+function dayShort(ctx: Ctx, iso: string) {
+  return new Intl.DateTimeFormat(LOCALES[ctx.lang], { timeZone: ctx.tz, weekday: 'short', day: '2-digit', month: 'short' }).format(new Date(iso));
+}
+
 function selRow(ctx: Ctx, s: Selection, showResult: boolean) {
-  return html`<li class="sel">
-    <div class="sel-comp">${icon.ball()}<span>${s.competition}</span><i class="dot"></i><span>${kickoff(ctx, s.kickoff)}</span></div>
-    <div class="sel-teams">${s.home_team}<em>vs</em>${s.away_team}</div>
+  return html`<li class="sel ${showResult ? s.result : ''}">
+    <div class="sel-time" title="${ctx.tr.kickoff_label}"><b>${timeOf(ctx, s.kickoff)}</b><small>${dayShort(ctx, s.kickoff)}</small></div>
+    <div class="sel-body">
+      <div class="sel-comp">${icon.ball()}<span>${s.competition}</span></div>
+      <div class="sel-teams"><span>${s.home_team}</span><em>-</em><span>${s.away_team}</span></div>
+      <div class="sel-pick"><span class="mk">${marketLabel(ctx.lang, s.market)}</span><b>${pickLabel(ctx.lang, s.market, s.pick, s.home_team, s.away_team)}</b></div>
+    </div>
     <div class="sel-odds">
       <span class="odd">${odds(s.odds)}</span>
       ${showResult ? html`<span class="res ${s.result}" title="${statusLabel(ctx, s.result)}">${statusIcon(s.result)}</span>` : ''}
     </div>
-    <div class="sel-pick">${marketLabel(ctx.lang, s.market)} <b>${s.pick}</b></div>
   </li>`;
 }
+
+const bySchedule = (list: Selection[]) => [...list].sort((a, b) => a.kickoff.localeCompare(b.kickoff) || a.position - b.position);
 
 const FAKE: Selection = {
   position: 0, sport: 'football', competition: 'Championnat', home_team: 'Équipe domicile', away_team: 'Équipe extérieur',
@@ -48,57 +57,38 @@ const FAKE: Selection = {
 
 export type PayOptions = { card: boolean; crypto: boolean };
 
-/** Carte de pronostic : gratuite, VIP débloquée ou VIP masquée. */
-export function tipCard(ctx: Ctx, tip: Tip, o: { locked?: boolean; pay?: PayOptions; error?: string } = {}) {
+/** Carte de pronostic : gratuite, VIP réservée aux abonnés, ou VIP visible. */
+export function tipCard(ctx: Ctx, tip: Tip, o: { locked?: boolean } = {}) {
   const { tr } = ctx;
   const isVip = tip.kind === 'vip';
   const showResult = tip.status !== 'pending' || tip.selections.some((s) => s.result !== 'pending');
   const head = html`<div class="tip-head">
       <span class="tip-badge ${tip.kind}">${isVip ? icon.crown() : icon.gift()}${isVip ? tr.badge_vip : tr.badge_free}</span>
-      ${o.locked ? html`<span class="pill void">${icon.lock()}${tip.selections.length} ${tr.matches}</span>`
-        : isVip ? html`<span class="pill won">${icon.unlock()}${tr.unlocked}</span>` : pill(ctx, tip.status)}
+      ${o.locked ? html`<span class="pill void">${icon.lock()}${tip.selections.length} ${tr.matches}</span>` : ''}
     </div>
     ${tip.title ? html`<h3 class="tip-title">${tip.title}</h3>` : ''}
     <div class="tip-meta">
       <span>${icon.calendar()}${longDate(ctx, tip.tip_date)}</span>
-      <span>${icon.clock()}${tr.published_at} ${timeOf(ctx, tip.publish_at)}</span>
       <span>${icon.list()}${tip.selections.length} ${tr.matches}</span>
     </div>`;
 
   if (o.locked) {
     const fakes = Array.from({ length: Math.min(3, tip.selections.length || 3) }, () => FAKE);
-    const pay = o.pay ?? { card: false, crypto: false };
-    const any = pay.card || pay.crypto;
     return html`<article class="tip-card vip locked" id="vip-${tip.id}">
       ${head}
-      <div class="lock-overlay">
-        <div class="lock-circle">${icon.lock()}</div>
-        <h3>${tr.locked_title}</h3>
-        <p>${tr.locked_text}</p>
-        <div class="price">${odds(tip.price_usd).replace('.00', '')} $<small>USD</small></div>
-        <p class="muted" style="font-size:.85rem">${tr.unlock_once}</p>
-        ${o.error ? html`<div class="alert err">${o.error}</div>` : ''}
-        ${any ? html`<form class="pay-form" method="post" action="/vip/${tip.id}/payer">
-            <label class="sr" for="em-${tip.id}">${tr.your_email}</label>
-            <input id="em-${tip.id}" type="email" name="email" required placeholder="${tr.your_email}" autocomplete="email">
-            ${pay.card ? html`<button class="btn btn-gold" name="method" value="card" type="submit">${icon.card()}${tr.pay_card}</button>` : ''}
-            ${pay.crypto ? html`<button class="btn btn-ghost" name="method" value="crypto" type="submit">${icon.zap()}${tr.pay_crypto}</button>` : ''}
-          </form>
-          <div class="pay-methods"><span>${icon.shield()}${tr.pay_secure}</span><span>${icon.zap()}${tr.instant_access}</span></div>`
-        : html`<div class="alert info">${tr.pay_unavailable}</div>`}
-      </div>
       <ul class="sel-list blur" aria-hidden="true">${fakes.map((s) => selRow(ctx, s, false))}</ul>
+      <div class="lock-mini">${icon.lock()}<span>${tr.locked_text}</span></div>
       <div class="tip-foot">
         <div class="total"><small>${tr.total_odds}</small><strong>${odds(tip.total_odds)}</strong></div>
-        <a class="btn btn-tg btn-sm" href="${ctx.env.TELEGRAM_URL}" target="_blank" rel="noopener">${icon.telegram()}Telegram</a>
+        <a class="btn btn-gold btn-sm" href="#abonnement">${icon.crown()}${tr.hero_cta_vip}</a>
       </div>
     </article>`;
   }
 
   return html`<article class="tip-card ${tip.kind}" id="${isVip ? `vip-${tip.id}` : `tip-${tip.id}`}">
     ${head}
+    <ul class="sel-list">${bySchedule(tip.selections).map((s) => selRow(ctx, s, showResult))}</ul>
     ${tip.analysis ? html`<div class="analysis"><b>${tr.analysis}.</b> ${tip.analysis}</div>` : ''}
-    <ul class="sel-list">${tip.selections.map((s) => selRow(ctx, s, showResult))}</ul>
     <div class="tip-foot">
       <div class="total"><small>${tr.total_odds}</small><strong>${odds(tip.total_odds)}</strong></div>
       ${pill(ctx, tip.status)}
@@ -106,11 +96,41 @@ export function tipCard(ctx: Ctx, tip: Tip, o: { locked?: boolean; pay?: PayOpti
   </article>`;
 }
 
+/** Encart d'abonnement VIP (30 USD pour 30 jours). */
+export function subscribeBox(ctx: Ctx, o: { price: number; days: number; pay: PayOptions; error?: string; until: string | null }) {
+  const { tr } = ctx;
+  if (o.until) {
+    const d = new Intl.DateTimeFormat(LOCALES[ctx.lang], { timeZone: ctx.tz, day: 'numeric', month: 'long', year: 'numeric' }).format(new Date(o.until));
+    return html`<div class="sub-active">${icon.check()}<span>${tr.sub_active} <b>${d}</b></span></div>`;
+  }
+  const any = o.pay.card || o.pay.crypto;
+  return html`<div class="sub-box" id="abonnement">
+    <div class="sub-left">
+      <span class="tip-badge vip">${icon.crown()}${tr.badge_vip}</span>
+      <div class="price">${String(o.price).replace(/\.0+$/, '')} $<small>${tr.per_month}</small></div>
+      <p class="muted">${tr.sub_period}</p>
+      <ul class="benefits">${tr.vip_benefits.split('|').map((b) => html`<li>${icon.check()}<span>${b}</span></li>`)}</ul>
+    </div>
+    <div class="sub-right">
+      ${o.error ? html`<div class="alert err">${o.error}</div>` : ''}
+      ${any ? html`<form class="pay-form" method="post" action="/vip/abonnement">
+          <label class="sr" for="sub-email">${tr.your_email}</label>
+          <input id="sub-email" type="email" name="email" required placeholder="${tr.your_email}" autocomplete="email">
+          ${o.pay.card ? html`<button class="btn btn-gold btn-block" name="method" value="card" type="submit">${icon.card()}${tr.pay_card}</button>` : ''}
+          ${o.pay.crypto ? html`<button class="btn btn-ghost btn-block" name="method" value="crypto" type="submit">${icon.zap()}${tr.pay_crypto}</button>` : ''}
+        </form>
+        <div class="pay-methods"><span>${icon.shield()}${tr.pay_secure}</span><span>${icon.zap()}${tr.instant_access}</span></div>`
+      : html`<div class="alert info">${tr.pay_unavailable}</div>
+        <a class="btn btn-tg btn-block" href="${ctx.env.TELEGRAM_URL}" target="_blank" rel="noopener">${icon.telegram()}${tr.join_telegram}</a>`}
+    </div>
+  </div>`;
+}
+
 /** Ligne d'historique repliable. */
 export function historyItem(ctx: Ctx, tip: Tip) {
   const { tr } = ctx;
   const isVip = tip.kind === 'vip';
-  const first = tip.selections[0];
+  const first = bySchedule(tip.selections)[0];
   const summary = tip.title || (first ? `${first.home_team} - ${first.away_team}${tip.selections.length > 1 ? ` +${tip.selections.length - 1}` : ''}` : '');
   return html`<details class="hist-card ${tip.kind}">
     <summary>
@@ -119,7 +139,7 @@ export function historyItem(ctx: Ctx, tip: Tip) {
       <span class="sum-odds">${odds(tip.total_odds)}</span>
       ${pill(ctx, tip.status)}
     </summary>
-    <ul class="sel-list">${tip.selections.map((s) => selRow(ctx, s, true))}</ul>
+    <ul class="sel-list">${bySchedule(tip.selections).map((s) => selRow(ctx, s, true))}</ul>
   </details>`;
 }
 

@@ -58,21 +58,22 @@ app.use('*', async (c, next) => {
 app.get('/', async (c) => {
   const ctx = ctxOf(c);
   const today = todayIn(ctx.tz);
-  const [free, vip, history, stats, nextAt] = await Promise.all([
+  const [free, vip, history, stats, nextAt, settings, until] = await Promise.all([
     DB.getVisibleTipsForDate(c.env, today, 'free'),
     DB.getVisibleTipsForDate(c.env, today, 'vip'),
     DB.getHistory(c.env, today, { page: 1, perPage: 8 }),
     DB.getStats(c.env, today),
     DB.getNextPublishAt(c.env, today),
+    DB.getSettings(c.env),
+    DB.activeUntil(c.env, vipTokens(c)),
   ]);
-  const unlocked = await DB.unlockedTipIds(c.env, vipTokens(c));
-  // Un pronostic VIP masqué ne doit jamais partir dans le HTML : on retire les sélections côté serveur.
-  const vipSafe = vip.map((t) => (unlocked.has(t.id) ? t : { ...t, analysis: null, selections: t.selections.map(() => ({} as Selection)) }));
+  // Sans abonnement actif, le contenu des VIP du jour ne part jamais dans le HTML.
+  const vipSafe = until ? vip : vip.map((t) => ({ ...t, analysis: null, selections: t.selections.map(() => ({} as Selection)) }));
   const err = c.req.query('erreur');
-  const errTip = Number(c.req.query('pronostic'));
   return c.html(homePage(ctx, {
-    today, free, vip: vipSafe, unlocked, history: history.tips, stats, nextAt, pay: payOptions(c.env),
-    error: err && errTip ? { tipId: errTip, msg: err === 'email' ? ctx.tr.invalid_email : ctx.tr.pay_unavailable } : undefined,
+    today, free, vip: vipSafe, until, history: history.tips, stats, nextAt, pay: payOptions(c.env),
+    price: Number(settings.vip_price_usd ?? 30), days: Number(settings.vip_period_days ?? 30),
+    error: err ? (err === 'email' ? ctx.tr.invalid_email : ctx.tr.pay_unavailable) : undefined,
   }).toString());
 });
 
@@ -88,34 +89,30 @@ app.get('/historique', async (c) => {
 
 // ---------- Paiement VIP ----------
 
-app.post('/vip/:id/payer', async (c) => {
+app.post('/vip/abonnement', async (c) => {
   const ctx = ctxOf(c);
-  const id = Number(c.req.param('id'));
   const body = await c.req.parseBody();
   const email = String(body.email ?? '').trim().toLowerCase();
   const method = (body.method === 'crypto' ? 'crypto' : 'card') as Method;
-  if (!isEmail(email)) return c.redirect(`/?erreur=email&pronostic=${id}#vip-${id}`, 303);
+  if (!isEmail(email)) return c.redirect('/?erreur=email#abonnement', 303);
+  if (!payOptions(c.env)[method]) return c.redirect('/?erreur=paiement#abonnement', 303);
 
-  const tip = await DB.getTip(c.env, id);
-  if (!tip || tip.kind !== 'vip' || !tip.is_published || new Date(tip.publish_at) > new Date()) return c.notFound();
-  const opts = payOptions(c.env);
-  if (!opts[method]) return c.redirect(`/?erreur=paiement&pronostic=${id}#vip-${id}`, 303);
-
+  const settings = await DB.getSettings(c.env);
+  const price = Number(settings.vip_price_usd ?? 30);
+  const days = Number(settings.vip_period_days ?? 30);
   const purchase = await DB.createPurchase(c.env, {
-    tip_id: tip.id, email, provider: method === 'card' ? 'notchpay' : 'nowpayments',
-    amount: tip.price_usd, currency: 'USD', access_token: randomToken(),
+    email, provider: method === 'card' ? 'notchpay' : 'nowpayments', amount: price, currency: 'USD', access_token: randomToken(), days,
   });
   try {
     const checkout = await startCheckout(c.env, method, {
-      purchaseId: purchase.id, email, priceUsd: tip.price_usd, origin: ctx.url.origin,
-      description: `Dolvebi VIP ${tip.tip_date}`,
+      purchaseId: purchase.id, email, priceUsd: price, origin: ctx.url.origin, description: `Dolvebi VIP ${days} jours`,
     });
     await DB.setPurchaseRef(c.env, purchase.id, checkout.ref);
     return c.redirect(checkout.url, 303);
   } catch (e) {
     console.error('checkout', (e as Error).message);
     await DB.markPurchase(c.env, purchase.id, 'failed');
-    return c.redirect(`/?erreur=paiement&pronostic=${id}#vip-${id}`, 303);
+    return c.redirect('/?erreur=paiement#abonnement', 303);
   }
 });
 
@@ -140,10 +137,9 @@ app.get('/paiement/retour', async (c) => {
 app.get('/acces/:token', async (c) => {
   const token = c.req.param('token');
   if (/^[A-Za-z0-9_-]{20,64}$/.test(token)) {
-    const ids = await DB.unlockedTipIds(c.env, [token]);
-    if (ids.size) {
+    if (await DB.activeUntil(c.env, [token])) {
       addVipToken(c, token);
-      return c.redirect(`/#vip-${[...ids][0]}`, 302);
+      return c.redirect('/#vip', 302);
     }
   }
   return c.redirect('/', 302);
@@ -199,7 +195,7 @@ function validate(input: DB.TipInput, settings: Record<string, string>): string[
     } else {
       const min = Number(settings.vip_min_odds ?? 30);
       if (n < 5 || n > 7) errors.push('Le pronostic VIP doit contenir 5 à 7 matchs.');
-      if (input.total_odds < min) errors.push(`La cote totale du pronostic VIP doit être d’au moins ${min.toFixed(2)}.`);
+      if (min > 1 && input.total_odds < min) errors.push(`La cote totale du pronostic VIP doit être d’au moins ${min.toFixed(2)}.`);
     }
   }
   return errors;
@@ -371,9 +367,9 @@ admin.get('/achats', async (c) => {
 admin.post('/achats/manuel', async (c) => {
   const body = await c.req.parseBody();
   const email = String(body.email ?? '').trim().toLowerCase();
-  const tip = await DB.getTip(c.env, Number(body.tip_id));
-  if (!isEmail(email) || !tip || tip.kind !== 'vip') return c.redirect('/admin/achats', 303);
-  await DB.createPurchase(c.env, { tip_id: tip.id, email, provider: 'manuel', amount: 0, currency: 'USD', access_token: randomToken(), status: 'paid' });
+  const days = Math.min(366, Math.max(1, Number(body.days) || 30));
+  if (!isEmail(email)) return c.redirect('/admin/achats', 303);
+  await DB.createPurchase(c.env, { email, provider: 'manuel', amount: 0, currency: 'USD', access_token: randomToken(), days, status: 'paid' });
   return c.redirect('/admin/achats?ok=1', 303);
 });
 

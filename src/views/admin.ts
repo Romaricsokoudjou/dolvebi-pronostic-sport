@@ -15,7 +15,7 @@ function adminLayout(title: string, body: Raw, opts: { nav?: boolean } = { nav: 
 <title>${title} | Administration Dolvebi</title>
 <link rel="icon" href="/img/ball.png">
 <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/css/app.css?v=3">
+<link rel="stylesheet" href="/css/app.css?v=4">
 </head><body>
 <header class="top"><div class="wrap">
   <a class="brand" href="/admin"><img class="brand-mark" src="/img/ball.png" alt="" width="34" height="34">
@@ -130,7 +130,7 @@ export function editorPage(d: { tip: Partial<Tip> & { kind: 'free' | 'vip'; sele
   const pub = t.publish_at ? isoToLocal(t.publish_at, d.tz) : { date: d.today, time: '09:00' };
   const sels = t.selections.length ? t.selections : Array.from({ length: t.kind === 'vip' ? 5 : 2 }, () => EMPTY_SEL);
   const rules = t.kind === 'vip'
-    ? `5 à 7 matchs, cote totale d’au moins ${odds(d.vipMin)}.`
+    ? `5 à 7 matchs${d.vipMin > 1 ? `, cote totale d’au moins ${odds(d.vipMin)}` : ''}.`
     : `2 à 3 matchs, cote totale d’au moins ${odds(d.freeMin)}.`;
   return adminLayout(t.id ? 'Modifier un pronostic' : 'Nouveau pronostic', html`
     <div class="section-head"><div>
@@ -145,7 +145,6 @@ export function editorPage(d: { tip: Partial<Tip> & { kind: 'free' | 'vip'; sele
           <div class="field"><label>Journée du pronostic</label><input type="date" name="tip_date" required value="${t.tip_date ?? d.today}"></div>
           <div class="field"><label>Date de publication</label><input type="date" name="publish_date" required value="${pub.date}"></div>
           <div class="field"><label>Heure de publication (Douala)</label><input type="time" name="publish_time" required value="${pub.time}"></div>
-          ${t.kind === 'vip' ? html`<div class="field"><label>Prix de déblocage (USD)</label><input type="number" step="0.01" min="0.5" name="price_usd" value="${odds(t.price_usd ?? d.defaultPrice)}"></div>` : ''}
         </div>
         <div class="field"><label>Titre (facultatif)</label><input name="title" value="${t.title ?? ''}" placeholder="Combiné Ligue des champions"></div>
         <div class="field"><label>Analyse (facultative, visible avec le pronostic)</label><textarea name="analysis" rows="3">${t.analysis ?? ''}</textarea></div>
@@ -228,16 +227,16 @@ export function resultsPage(d: { tip: Tip; tz: string; flash?: string }) {
     </form>`);
 }
 
-export function purchasesPage(d: { purchases: (Purchase & { tip_date: string })[]; tz: string; flash?: string }) {
+export function purchasesPage(d: { purchases: Purchase[]; tz: string; flash?: string }) {
   return adminLayout('Achats', html`
-    <div class="section-head"><div><h2>${icon.card()} Achats VIP</h2><p>Les 100 derniers paiements. L’accès est accordé automatiquement dès la confirmation du prestataire.</p></div></div>
+    <div class="section-head"><div><h2>${icon.card()} Abonnements VIP</h2><p>Les 100 derniers paiements. L’accès à tous les VIP est ouvert automatiquement dès la confirmation du prestataire, pour la durée achetée.</p></div></div>
     ${d.flash ? html`<div class="alert ok">${d.flash}</div>` : ''}
     <div class="panel table-wrap">${d.purchases.length ? html`<table class="table">
-      <thead><tr><th>Date</th><th>E-mail</th><th>Pronostic</th><th>Moyen</th><th>Montant</th><th>Statut</th><th></th></tr></thead>
+      <thead><tr><th>Date</th><th>E-mail</th><th>Fin d’accès</th><th>Moyen</th><th>Montant</th><th>Statut</th><th></th></tr></thead>
       <tbody>${d.purchases.map((p) => html`<tr>
         <td>${isoToLocal(p.created_at, d.tz).date} ${isoToLocal(p.created_at, d.tz).time}</td>
         <td>${p.email}</td>
-        <td>VIP du ${formatShortDate(p.tip_date)}</td>
+        <td>${p.expires_at ? html`${isoToLocal(p.expires_at, d.tz).date}${new Date(p.expires_at) < new Date() ? html` <span class="muted">(expiré)</span>` : ''}` : '–'}</td>
         <td>${p.provider === 'notchpay' ? 'Carte / Mobile Money' : p.provider === 'nowpayments' ? 'Crypto' : 'Manuel'}</td>
         <td>${p.amount} ${p.currency}</td>
         <td>${p.status === 'paid' ? html`<span class="pill won">Payé</span>` : p.status === 'failed' ? html`<span class="pill lost">Échoué</span>` : html`<span class="pill pending">En attente</span>`}</td>
@@ -245,10 +244,10 @@ export function purchasesPage(d: { purchases: (Purchase & { tip_date: string })[
       </tr>`)}</tbody></table>` : html`<p class="muted center">Aucun achat pour le moment.</p>`}</div>
     <div class="panel">
       <h3>Accorder un accès manuellement</h3>
-      <p class="muted">En cas de paiement reçu hors du site. Un lien d’accès est créé : envoyez-le au client.</p>
+      <p class="muted">En cas de paiement reçu hors du site. Un lien d’accès à tous les VIP est créé : envoyez-le au client.</p>
       <form method="post" action="/admin/achats/manuel" class="row">
         <div class="field"><label>E-mail du client</label><input type="email" name="email" required></div>
-        <div class="field"><label>Numéro du pronostic VIP</label><input type="number" name="tip_id" required min="1"></div>
+        <div class="field"><label>Durée (jours)</label><input type="number" name="days" value="30" required min="1" max="366"></div>
         <div class="field" style="align-self:end"><button class="btn btn-gold" type="submit">${icon.unlock()}Accorder l’accès</button></div>
       </form>
     </div>`);

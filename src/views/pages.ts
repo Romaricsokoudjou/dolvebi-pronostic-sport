@@ -2,12 +2,12 @@ import { html } from '../html';
 import { icon } from '../icons';
 import type { Stats } from '../db';
 import type { Kind, Status, Tip } from '../types';
-import { historyList, longDate, statsSection, telegramBand, timeOf, tipCard, type PayOptions } from './components';
+import { historyList, longDate, statsSection, subscribeBox, telegramBand, timeOf, tipCard, type PayOptions } from './components';
 import { layout, type Ctx } from './layout';
 
 export function homePage(ctx: Ctx, d: {
-  today: string; free: Tip[]; vip: Tip[]; unlocked: Set<number>; history: Tip[]; stats: Stats;
-  nextAt: string | null; pay: PayOptions; error?: { tipId: number; msg: string };
+  today: string; free: Tip[]; vip: Tip[]; until: string | null; history: Tip[]; stats: Stats;
+  nextAt: string | null; pay: PayOptions; price: number; days: number; error?: string;
 }) {
   const { tr } = ctx;
   const next = d.nextAt ? html`<span class="date-chip">${icon.clock()}${tr.next_publication} : ${timeOf(ctx, d.nextAt)}</span>` : '';
@@ -20,7 +20,7 @@ export function homePage(ctx: Ctx, d: {
         <p class="lead">${tr.hero_lead}</p>
         <div class="hero-actions">
           <a class="btn btn-green" href="#gratuit">${icon.gift()}${tr.hero_cta_free}</a>
-          <a class="btn btn-gold" href="#vip">${icon.crown()}${tr.hero_cta_vip}</a>
+          <a class="btn btn-gold" href="#abonnement">${icon.crown()}${tr.hero_cta_vip}</a>
           <a class="btn btn-tg" href="${ctx.env.TELEGRAM_URL}" target="_blank" rel="noopener">${icon.telegram()}${tr.join_telegram}</a>
         </div>
       </div>
@@ -33,29 +33,30 @@ export function homePage(ctx: Ctx, d: {
     </div>
   </section>
 
-  <section class="section" id="gratuit">
+  <section class="section" id="pronostics">
     <div class="wrap">
-      <div class="section-head">
-        <div><h2 style="color:var(--green)">${icon.gift()}${tr.free_title}</h2><p>${tr.free_sub}</p></div>
-        <span class="date-chip">${icon.calendar()}${longDate(ctx, d.today)}</span>
+      <div class="day-banner">${icon.calendar()}<span>${longDate(ctx, d.today)}</span></div>
+      <div class="board">
+        <div class="board-col" id="gratuit">
+          <div class="col-head free">
+            <h2>${icon.gift()}${tr.free_title}</h2>
+            <p>${tr.free_sub}</p>
+          </div>
+          ${d.free.length
+            ? html`<div class="stack">${d.free.map((t) => tipCard(ctx, t))}</div>`
+            : html`<div class="empty">${icon.clock()}<h3>${tr.free_empty_title}</h3><p>${tr.free_empty_text}</p>${next}</div>`}
+        </div>
+        <div class="board-col" id="vip">
+          <div class="col-head vip">
+            <h2>${icon.crown()}${tr.vip_title}</h2>
+            <p>${tr.vip_sub}</p>
+          </div>
+          ${d.vip.length
+            ? html`<div class="stack">${d.vip.map((t) => tipCard(ctx, t, { locked: !d.until }))}</div>`
+            : html`<div class="empty vip">${icon.crown()}<h3>${tr.vip_empty_title}</h3><p>${tr.vip_empty_text}</p>${next}</div>`}
+        </div>
       </div>
-      ${d.free.length
-        ? html`<div class="grid-2">${d.free.map((t) => tipCard(ctx, t))}</div>`
-        : html`<div class="empty">${icon.clock()}<h3>${tr.free_empty_title}</h3><p>${tr.free_empty_text}</p>${next}</div>`}
-    </div>
-  </section>
-
-  <section class="section" id="vip">
-    <div class="wrap">
-      <div class="section-head">
-        <div><h2 style="color:var(--gold)">${icon.crown()}${tr.vip_title}</h2><p>${tr.vip_sub}</p></div>
-        <span class="date-chip">${icon.lock()}${tr.unlock_once}</span>
-      </div>
-      ${d.vip.length
-        ? html`<div class="grid-2">${d.vip.map((t) => tipCard(ctx, t, {
-            locked: !d.unlocked.has(t.id), pay: d.pay, error: d.error?.tipId === t.id ? d.error.msg : undefined,
-          }))}</div>`
-        : html`<div class="empty vip">${icon.crown()}<h3>${tr.vip_empty_title}</h3><p>${tr.vip_empty_text}</p>${next}</div>`}
+      ${subscribeBox(ctx, { price: d.price, days: d.days, pay: d.pay, error: d.error, until: d.until })}
     </div>
   </section>
 

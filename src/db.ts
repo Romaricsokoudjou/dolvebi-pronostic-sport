@@ -225,23 +225,25 @@ export async function deleteDraft(env: Env, tipId: number): Promise<void> {
   await db(env).query('DELETE FROM tips WHERE id = $1 AND NOT is_published', [tipId]);
 }
 
-// ---------- Achats ----------
+// ---------- Abonnements VIP ----------
 
 export type Purchase = {
-  id: string; tip_id: number; email: string; provider: string; provider_ref: string | null;
+  id: string; tip_id: number | null; email: string; provider: string; provider_ref: string | null;
   amount: number; currency: string; status: 'pending' | 'paid' | 'failed'; access_token: string;
-  created_at: string; paid_at: string | null;
+  days: number; expires_at: string | null; created_at: string; paid_at: string | null;
 };
 
 function toPurchase(r: Row): Purchase {
-  return { ...r, amount: Number(r.amount), created_at: new Date(r.created_at).toISOString(), paid_at: r.paid_at ? new Date(r.paid_at).toISOString() : null } as Purchase;
+  const d = (v: unknown) => (v ? new Date(v as string).toISOString() : null);
+  return { ...r, amount: Number(r.amount), created_at: d(r.created_at)!, paid_at: d(r.paid_at), expires_at: d(r.expires_at) } as Purchase;
 }
 
-export async function createPurchase(env: Env, p: { tip_id: number; email: string; provider: string; amount: number; currency: string; access_token: string; status?: string }): Promise<Purchase> {
+export async function createPurchase(env: Env, p: { email: string; provider: string; amount: number; currency: string; access_token: string; days: number; status?: string }): Promise<Purchase> {
   const r = (await db(env).query(
-    `INSERT INTO purchases (tip_id, email, provider, amount, currency, access_token, status, paid_at)
-     VALUES ($1,$2,$3,$4,$5,$6,$7, CASE WHEN $7 = 'paid' THEN now() END) RETURNING *`,
-    [p.tip_id, p.email, p.provider, p.amount, p.currency, p.access_token, p.status ?? 'pending'],
+    `INSERT INTO purchases (email, provider, amount, currency, access_token, days, status, paid_at, expires_at)
+     VALUES ($1,$2,$3,$4,$5,$6,$7, CASE WHEN $7 = 'paid' THEN now() END, CASE WHEN $7 = 'paid' THEN now() + make_interval(days => $6) END)
+     RETURNING *`,
+    [p.email, p.provider, p.amount, p.currency, p.access_token, p.days, p.status ?? 'pending'],
   )) as Row[];
   return toPurchase(r[0]);
 }
@@ -255,30 +257,30 @@ export async function getPurchase(env: Env, id: string): Promise<Purchase | null
   return r.length ? toPurchase(r[0]) : null;
 }
 
+/** Marque un paiement. Un paiement confirmé ouvre l'accès VIP pour la durée achetée. */
 export async function markPurchase(env: Env, id: string, status: 'paid' | 'failed'): Promise<void> {
   await db(env).query(
-    `UPDATE purchases SET status = $1, paid_at = CASE WHEN $1 = 'paid' THEN coalesce(paid_at, now()) ELSE paid_at END
+    `UPDATE purchases SET status = $1,
+       paid_at = CASE WHEN $1 = 'paid' THEN coalesce(paid_at, now()) ELSE paid_at END,
+       expires_at = CASE WHEN $1 = 'paid' THEN coalesce(expires_at, now() + make_interval(days => days)) ELSE expires_at END
      WHERE id = $2 AND status <> 'paid'`,
     [status, id],
   );
 }
 
-/** Renvoie les identifiants de pronostics débloqués par ces jetons d'accès. */
-export async function unlockedTipIds(env: Env, tokens: string[]): Promise<Set<number>> {
-  if (!tokens.length) return new Set();
+/** Date de fin de l'abonnement actif le plus long parmi ces jetons, sinon null. */
+export async function activeUntil(env: Env, tokens: string[]): Promise<string | null> {
+  if (!tokens.length) return null;
   const r = (await db(env).query(
-    `SELECT DISTINCT tip_id FROM purchases WHERE status = 'paid' AND access_token = ANY($1)`,
+    `SELECT max(expires_at) AS until FROM purchases WHERE status = 'paid' AND access_token = ANY($1) AND expires_at > now()`,
     [tokens],
   )) as Row[];
-  return new Set(r.map((x) => x.tip_id as number));
+  return r[0]?.until ? new Date(r[0].until).toISOString() : null;
 }
 
-export async function listPurchases(env: Env, limit = 100): Promise<(Purchase & { tip_date: string })[]> {
-  const r = (await db(env).query(
-    `SELECT p.*, t.tip_date FROM purchases p JOIN tips t ON t.id = p.tip_id ORDER BY p.created_at DESC LIMIT $1`,
-    [limit],
-  )) as Row[];
-  return r.map((x) => ({ ...toPurchase(x), tip_date: new Date(x.tip_date).toISOString().slice(0, 10) }));
+export async function listPurchases(env: Env, limit = 100): Promise<Purchase[]> {
+  const r = (await db(env).query('SELECT * FROM purchases ORDER BY created_at DESC LIMIT $1', [limit])) as Row[];
+  return r.map(toPurchase);
 }
 
 export async function getSettings(env: Env): Promise<Record<string, string>> {

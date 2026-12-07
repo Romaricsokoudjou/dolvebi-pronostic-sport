@@ -26,7 +26,7 @@ const fr = {
   hero_title_2: 'des résultats vérifiables.',
   hero_lead: 'Chaque matin à 9h00, Dolvebi Pronostic Sport publie un combiné gratuit et des combinés VIP à forte cote. Tous les résultats, gagnés comme perdus, restent consultables dans un historique permanent.',
   hero_cta_free: 'Voir le pronostic gratuit',
-  hero_cta_vip: 'Débloquer le VIP',
+  hero_cta_vip: 'Devenir membre VIP',
   point_daily: 'Publication à 9h00',
   point_daily_s: 'Chaque jour, heure de Douala',
   point_transparent: '100 % transparent',
@@ -36,7 +36,7 @@ const fr = {
   free_title: 'Pronostic gratuit du jour',
   free_sub: 'Combiné de 2 à 3 matchs, cote totale minimale 5.00',
   vip_title: 'Pronostics Premium VIP',
-  vip_sub: 'Combinés de 5 à 7 matchs à très forte cote',
+  vip_sub: 'Combinés de 5 à 7 matchs à forte cote, réservés aux abonnés',
   badge_free: 'Gratuit',
   badge_vip: 'VIP Premium',
   matches: 'matchs',
@@ -48,8 +48,8 @@ const fr = {
   vip_empty_text: 'Les combinés Premium sont publiés chaque jour à 9h00 (heure de Douala).',
   next_publication: 'Prochaine publication',
   locked_title: 'Pronostic VIP masqué',
-  locked_text: 'Débloquez ce combiné pour voir tous les matchs, les sélections et les cotes.',
-  unlock_once: 'paiement unique pour ce combiné',
+  locked_text: 'Abonnez-vous pour voir tous les combinés VIP : matchs, pronostics et cotes.',
+  unlock_once: 'Abonnement mensuel, accès à tous les VIP',
   your_email: 'Votre adresse e-mail',
   pay_card: 'Carte / Mobile Money',
   pay_crypto: 'Crypto (USDT, BTC…)',
@@ -94,7 +94,7 @@ const fr = {
   footer_rights: 'Tous droits réservés.',
   footer_warning: 'Les paris sportifs comportent des risques. Aucun gain n’est garanti. Jouez de manière responsable.',
   return_title_paid: 'Paiement confirmé',
-  return_text_paid: 'Votre pronostic VIP est débloqué. Conservez ce lien pour y revenir depuis un autre appareil :',
+  return_text_paid: 'Votre abonnement VIP est actif. Conservez ce lien pour retrouver votre accès sur un autre appareil :',
   return_title_pending: 'Paiement en cours de vérification',
   return_text_pending: 'Nous attendons la confirmation du prestataire. Cette page se met à jour automatiquement.',
   return_title_failed: 'Paiement non abouti',
@@ -114,6 +114,18 @@ const fr = {
   market_scorer: 'Buteur',
   market_winner: 'Vainqueur',
   market_sets: 'Total de sets / jeux',
+  per_month: '/ mois',
+  sub_period: '30 jours d’accès à tous les pronostics VIP',
+  sub_active: 'Abonnement VIP actif jusqu’au',
+  tip_label: 'Pronostic',
+  kickoff_label: 'Coup d’envoi',
+  pick_win: 'Victoire',
+  pick_draw: 'Match nul',
+  pick_or: 'ou',
+  pick_yes: 'Oui',
+  pick_no: 'Non',
+  vip_benefits: 'Tous les VIP publiés chaque jour à 9h00|Paiement unique, sans renouvellement automatique|Accès sur tous vos appareils',
+  market_bttsou: 'Les deux marquent et plus de 2,5 buts',
 };
 
 type Dict = typeof fr;
@@ -130,7 +142,7 @@ const en: Dict = {
   hero_title_2: 'verifiable results.',
   hero_lead: 'Every morning at 9:00, Dolvebi Pronostic Sport publishes one free accumulator and high-odds VIP accumulators. Every result, won or lost, stays available in a permanent history.',
   hero_cta_free: 'See the free tip',
-  hero_cta_vip: 'Unlock VIP',
+  hero_cta_vip: 'Become a VIP member',
   point_daily: 'Published at 9:00',
   point_daily_s: 'Every day, Douala time',
   point_transparent: '100% transparent',
@@ -140,7 +152,7 @@ const en: Dict = {
   free_title: 'Free tip of the day',
   free_sub: '2 to 3 match accumulator, minimum total odds 5.00',
   vip_title: 'Premium VIP tips',
-  vip_sub: '5 to 7 match accumulators with very high odds',
+  vip_sub: '5 to 7 match high-odds accumulators, for members only',
   badge_free: 'Free',
   badge_vip: 'VIP Premium',
   matches: 'matches',
@@ -152,8 +164,8 @@ const en: Dict = {
   vip_empty_text: 'Premium accumulators are published every day at 9:00 (Douala time).',
   next_publication: 'Next publication',
   locked_title: 'VIP tip locked',
-  locked_text: 'Unlock this accumulator to see every match, pick and odds.',
-  unlock_once: 'one-time payment for this accumulator',
+  locked_text: 'Subscribe to see every VIP accumulator: matches, picks and odds.',
+  unlock_once: 'Monthly membership, access to every VIP tip',
   your_email: 'Your email address',
   pay_card: 'Card / Mobile Money',
   pay_crypto: 'Crypto (USDT, BTC…)',
@@ -198,7 +210,7 @@ const en: Dict = {
   footer_rights: 'All rights reserved.',
   footer_warning: 'Sports betting involves risk. No winnings are guaranteed. Please bet responsibly.',
   return_title_paid: 'Payment confirmed',
-  return_text_paid: 'Your VIP tip is unlocked. Keep this link to come back from another device:',
+  return_text_paid: 'Your VIP membership is active. Keep this link to restore access on another device:',
   return_title_pending: 'Payment being verified',
   return_text_pending: 'We are waiting for the provider’s confirmation. This page refreshes automatically.',
   return_title_failed: 'Payment not completed',
@@ -218,6 +230,18 @@ const en: Dict = {
   market_scorer: 'Goalscorer',
   market_winner: 'Winner',
   market_sets: 'Total sets / games',
+  per_month: '/ month',
+  sub_period: '30 days of access to every VIP tip',
+  sub_active: 'VIP membership active until',
+  tip_label: 'Pick',
+  kickoff_label: 'Kick-off',
+  pick_win: 'Win',
+  pick_draw: 'Draw',
+  pick_or: 'or',
+  pick_yes: 'Yes',
+  pick_no: 'No',
+  vip_benefits: 'Every VIP tip published daily at 9:00|One-time payment, no automatic renewal|Access on all your devices',
+  market_bttsou: 'Both teams to score and over 2.5 goals',
 };
 
 const es: Dict = {
@@ -232,7 +256,7 @@ const es: Dict = {
   hero_title_2: 'resultados verificables.',
   hero_lead: 'Cada mañana a las 9:00, Dolvebi Pronostic Sport publica una combinada gratuita y combinadas VIP de cuota alta. Todos los resultados, ganados o perdidos, quedan en un historial permanente.',
   hero_cta_free: 'Ver el pronóstico gratis',
-  hero_cta_vip: 'Desbloquear VIP',
+  hero_cta_vip: 'Hazte miembro VIP',
   point_daily: 'Publicación a las 9:00',
   point_daily_s: 'Cada día, hora de Duala',
   point_transparent: '100 % transparente',
@@ -242,7 +266,7 @@ const es: Dict = {
   free_title: 'Pronóstico gratis del día',
   free_sub: 'Combinada de 2 a 3 partidos, cuota total mínima 5.00',
   vip_title: 'Pronósticos Premium VIP',
-  vip_sub: 'Combinadas de 5 a 7 partidos con cuota muy alta',
+  vip_sub: 'Combinadas de 5 a 7 partidos de cuota alta, solo para miembros',
   badge_free: 'Gratis',
   badge_vip: 'VIP Premium',
   matches: 'partidos',
@@ -254,8 +278,8 @@ const es: Dict = {
   vip_empty_text: 'Las combinadas Premium se publican cada día a las 9:00 (hora de Duala).',
   next_publication: 'Próxima publicación',
   locked_title: 'Pronóstico VIP oculto',
-  locked_text: 'Desbloquea esta combinada para ver todos los partidos, selecciones y cuotas.',
-  unlock_once: 'pago único para esta combinada',
+  locked_text: 'Suscríbete para ver todas las combinadas VIP: partidos, selecciones y cuotas.',
+  unlock_once: 'Suscripción mensual, acceso a todos los VIP',
   your_email: 'Tu correo electrónico',
   pay_card: 'Tarjeta / Mobile Money',
   pay_crypto: 'Cripto (USDT, BTC…)',
@@ -300,7 +324,7 @@ const es: Dict = {
   footer_rights: 'Todos los derechos reservados.',
   footer_warning: 'Las apuestas deportivas conllevan riesgos. Ninguna ganancia está garantizada. Juega con responsabilidad.',
   return_title_paid: 'Pago confirmado',
-  return_text_paid: 'Tu pronóstico VIP está desbloqueado. Guarda este enlace para volver desde otro dispositivo:',
+  return_text_paid: 'Tu suscripción VIP está activa. Guarda este enlace para recuperar el acceso en otro dispositivo:',
   return_title_pending: 'Pago en verificación',
   return_text_pending: 'Esperamos la confirmación del proveedor. Esta página se actualiza sola.',
   return_title_failed: 'Pago no completado',
@@ -320,6 +344,18 @@ const es: Dict = {
   market_scorer: 'Goleador',
   market_winner: 'Ganador',
   market_sets: 'Total de sets / juegos',
+  per_month: '/ mes',
+  sub_period: '30 días de acceso a todos los pronósticos VIP',
+  sub_active: 'Suscripción VIP activa hasta el',
+  tip_label: 'Pronóstico',
+  kickoff_label: 'Inicio',
+  pick_win: 'Victoria',
+  pick_draw: 'Empate',
+  pick_or: 'o',
+  pick_yes: 'Sí',
+  pick_no: 'No',
+  vip_benefits: 'Todos los VIP publicados cada día a las 9:00|Pago único, sin renovación automática|Acceso en todos tus dispositivos',
+  market_bttsou: 'Ambos marcan y más de 2,5 goles',
 };
 
 const pt: Dict = {
@@ -334,7 +370,7 @@ const pt: Dict = {
   hero_title_2: 'resultados verificáveis.',
   hero_lead: 'Todas as manhãs às 9:00, a Dolvebi Pronostic Sport publica uma múltipla grátis e múltiplas VIP de odd alta. Todos os resultados, ganhos ou perdidos, ficam num histórico permanente.',
   hero_cta_free: 'Ver o prognóstico grátis',
-  hero_cta_vip: 'Desbloquear VIP',
+  hero_cta_vip: 'Tornar-se membro VIP',
   point_daily: 'Publicação às 9:00',
   point_daily_s: 'Todos os dias, hora de Douala',
   point_transparent: '100% transparente',
@@ -344,7 +380,7 @@ const pt: Dict = {
   free_title: 'Prognóstico grátis do dia',
   free_sub: 'Múltipla de 2 a 3 jogos, odd total mínima 5.00',
   vip_title: 'Prognósticos Premium VIP',
-  vip_sub: 'Múltiplas de 5 a 7 jogos com odds muito altas',
+  vip_sub: 'Múltiplas de 5 a 7 jogos de odd alta, só para membros',
   badge_free: 'Grátis',
   badge_vip: 'VIP Premium',
   matches: 'jogos',
@@ -356,8 +392,8 @@ const pt: Dict = {
   vip_empty_text: 'As múltiplas Premium são publicadas todos os dias às 9:00 (hora de Douala).',
   next_publication: 'Próxima publicação',
   locked_title: 'Prognóstico VIP oculto',
-  locked_text: 'Desbloqueie esta múltipla para ver todos os jogos, seleções e odds.',
-  unlock_once: 'pagamento único para esta múltipla',
+  locked_text: 'Assine para ver todas as múltiplas VIP: jogos, prognósticos e odds.',
+  unlock_once: 'Assinatura mensal, acesso a todos os VIP',
   your_email: 'O seu e-mail',
   pay_card: 'Cartão / Mobile Money',
   pay_crypto: 'Cripto (USDT, BTC…)',
@@ -402,7 +438,7 @@ const pt: Dict = {
   footer_rights: 'Todos os direitos reservados.',
   footer_warning: 'As apostas desportivas envolvem riscos. Nenhum ganho é garantido. Jogue com responsabilidade.',
   return_title_paid: 'Pagamento confirmado',
-  return_text_paid: 'O seu prognóstico VIP está desbloqueado. Guarde este link para voltar a partir de outro dispositivo:',
+  return_text_paid: 'A sua assinatura VIP está ativa. Guarde este link para recuperar o acesso noutro dispositivo:',
   return_title_pending: 'Pagamento em verificação',
   return_text_pending: 'Aguardamos a confirmação do prestador. Esta página atualiza-se automaticamente.',
   return_title_failed: 'Pagamento não concluído',
@@ -422,13 +458,44 @@ const pt: Dict = {
   market_scorer: 'Marcador',
   market_winner: 'Vencedor',
   market_sets: 'Total de sets / jogos',
+  per_month: '/ mês',
+  sub_period: '30 dias de acesso a todos os prognósticos VIP',
+  sub_active: 'Assinatura VIP ativa até',
+  tip_label: 'Prognóstico',
+  kickoff_label: 'Início',
+  pick_win: 'Vitória',
+  pick_draw: 'Empate',
+  pick_or: 'ou',
+  pick_yes: 'Sim',
+  pick_no: 'Não',
+  vip_benefits: 'Todos os VIP publicados diariamente às 9:00|Pagamento único, sem renovação automática|Acesso em todos os seus dispositivos',
+  market_bttsou: 'Ambas marcam e mais de 2,5 golos',
 };
 
 const DICTS: Record<Lang, Dict> = { fr, en, es, pt };
 export type T = Dict;
 export const t = (lang: Lang): Dict => DICTS[lang];
 
-export const MARKET_CODES = ['1x2', 'dc', 'btts', 'ou', 'dnb', 'handicap', 'ht', 'corners', 'scorer', 'winner', 'sets'] as const;
+export const MARKET_CODES = ['1x2', 'dc', 'btts', 'ou', 'dnb', 'handicap', 'ht', 'corners', 'scorer', 'winner', 'sets', 'bttsou'] as const;
+
+/** Rend un pronostic lisible : « 1 » devient « Victoire Venlo », « X2 » devient « Waalwijk ou nul »… */
+export function pickLabel(lang: Lang, market: string, pick: string, home: string, away: string): string {
+  const d = DICTS[lang];
+  const p = pick.trim().toUpperCase().replace(/\s+/g, '');
+  if (['1x2', 'winner', 'dnb', 'ht'].includes(market)) {
+    if (p === '1' || p === 'V1') return `${d.pick_win} ${home}`;
+    if (p === '2' || p === 'V2') return `${d.pick_win} ${away}`;
+    if (p === 'X' || p === 'N') return d.pick_draw;
+  }
+  if (market === 'dc' || market === '1x2') {
+    if (p === '1X') return `${home} ${d.pick_or} ${d.pick_draw.toLowerCase()}`;
+    if (p === 'X2') return `${away} ${d.pick_or} ${d.pick_draw.toLowerCase()}`;
+    if (p === '12') return `${home} ${d.pick_or} ${away}`;
+  }
+  if (['OUI', 'YES', 'SI', 'SÍ', 'SIM'].includes(p)) return d.pick_yes;
+  if (['NON', 'NO', 'NÃO', 'NAO'].includes(p)) return d.pick_no;
+  return pick;
+}
 
 /** Traduit un type de pari connu ; sinon renvoie le texte saisi tel quel. */
 export function marketLabel(lang: Lang, market: string): string {
