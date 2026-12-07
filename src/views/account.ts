@@ -1,5 +1,6 @@
 import { html } from '../html';
 import { icon } from '../icons';
+import { pwInput } from './components';
 import { LOCALES } from '../i18n';
 import type { Purchase } from '../db';
 import { layout, type Ctx } from './layout';
@@ -20,7 +21,7 @@ export function authPage(ctx: Ctx, mode: 'login' | 'signup', o: { error?: string
       <form method="post" action="${isLogin ? '/compte/connexion' : '/compte/inscription'}${next}">
         <div class="field"><label for="em">${tr.your_email}</label><input id="em" type="email" name="email" required autocomplete="email" value="${o.email ?? ''}"></div>
         <div class="field"><label for="pw">${tr.password}</label>
-          <input id="pw" type="password" name="password" required minlength="8" autocomplete="${isLogin ? 'current-password' : 'new-password'}">
+          ${pwInput({ id: 'pw', minlength: 8, autocomplete: isLogin ? 'current-password' : 'new-password', show: tr.show_pw, hide: tr.hide_pw })}
           ${isLogin ? '' : html`<span class="muted" style="font-size:.8rem">${tr.password_hint}</span>`}</div>
         <button class="btn btn-green btn-block" type="submit">${isLogin ? tr.login : tr.signup}</button>
       </form>

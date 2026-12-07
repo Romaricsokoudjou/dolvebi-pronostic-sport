@@ -1,5 +1,6 @@
 import { html, odds, raw, Raw } from '../html';
 import { icon, STATUS_LABEL } from '../icons';
+import { pwInput } from './components';
 import { MARKET_CODES, marketLabel } from '../i18n';
 import type { Purchase } from '../db';
 import type { Selection, Tip } from '../types';
@@ -15,7 +16,7 @@ function adminLayout(title: string, body: Raw, opts: { nav?: boolean } = { nav: 
 <title>${title} | Administration Dolvebi</title>
 <link rel="icon" href="/img/ball.png">
 <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/css/app.css?v=5">
+<link rel="stylesheet" href="/css/app.css?v=6">
 </head><body>
 <header class="top"><div class="wrap">
   <a class="brand" href="/admin"><img class="brand-mark" src="/img/ball.png" alt="" width="34" height="34">
@@ -39,7 +40,7 @@ export function loginPage(error?: string) {
     ${error ? html`<div class="alert err">${error}</div>` : ''}
     <form method="post" action="/admin/login">
       <div class="field"><label for="em">E-mail</label><input id="em" type="email" name="email" required autofocus autocomplete="username"></div>
-      <div class="field"><label for="pw">Mot de passe</label><input id="pw" type="password" name="password" required autocomplete="current-password"></div>
+      <div class="field"><label for="pw">Mot de passe</label>${pwInput({ id: 'pw', autocomplete: 'current-password', show: 'Afficher le mot de passe', hide: 'Masquer le mot de passe' })}</div>
       <button class="btn btn-green btn-block" type="submit">Se connecter</button>
     </form>
   </div>`, { nav: false });

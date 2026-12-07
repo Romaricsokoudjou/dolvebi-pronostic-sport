@@ -380,3 +380,12 @@ label { display: block; font-size: .82rem; color: var(--muted); margin-bottom: 6
 .toplist li .meter i { display: block; height: 100%; background: var(--green); }
 .grid-3 { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr)); gap: 14px; }
 @media (max-width: 900px) { .kpis { grid-template-columns: repeat(2, 1fr); } }
+
+/* Champ mot de passe avec œil */
+.pw-wrap { position: relative; }
+.pw-wrap input { padding-right: 48px; }
+.pw-toggle { position: absolute; right: 6px; top: 50%; transform: translateY(-50%); width: 38px; height: 38px; display: grid; place-items: center; border: 0; background: transparent; color: var(--muted); cursor: pointer; border-radius: 10px; padding: 0; }
+.pw-toggle:hover, .pw-toggle:focus-visible { color: var(--green); background: var(--green-soft); outline: none; }
+.pw-toggle .ic { width: 20px; height: 20px; }
+.pw-toggle .pw-eye-off, .pw-toggle.on .pw-eye { display: none; }
+.pw-toggle.on .pw-eye-off { display: block; }

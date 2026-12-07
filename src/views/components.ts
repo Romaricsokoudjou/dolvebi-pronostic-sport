@@ -205,3 +205,12 @@ export function telegramBand(ctx: Ctx) {
     <a class="btn btn-tg" href="${ctx.env.TELEGRAM_URL}" target="_blank" rel="noopener">${icon.telegram()}${ctx.tr.join_telegram}</a>
   </div>`;
 }
+
+/** Champ mot de passe avec bouton œil pour afficher ou masquer la saisie. */
+export function pwInput(o: { id: string; autocomplete: string; minlength?: number; show: string; hide: string }) {
+  const toggle = `var i=this.parentNode.querySelector('input'),s=i.type==='password';i.type=s?'text':'password';this.classList.toggle('on',s);this.setAttribute('aria-label',s?this.dataset.hide:this.dataset.show);this.setAttribute('aria-pressed',s)`;
+  return html`<div class="pw-wrap">
+    <input id="${o.id}" type="password" name="password" required ${o.minlength ? raw(`minlength="${o.minlength}"`) : ''} autocomplete="${o.autocomplete}">
+    <button type="button" class="pw-toggle" aria-label="${o.show}" aria-pressed="false" data-show="${o.show}" data-hide="${o.hide}" onclick="${toggle}">${icon.eye('ic pw-eye')}${icon.eyeOff('ic pw-eye-off')}</button>
+  </div>`;
+}

@@ -31,6 +31,7 @@ export const icon: Record<string, (cls?: string) => Raw> = {
   zap: (c) => svg('<path d="M13 2L4.5 13.5H12L11 22l8.5-11.5H12L13 2Z"/>', c),
   menu: (c) => svg('<path d="M4 7h16M4 12h16M4 17h16"/>', c),
   eye: (c) => svg('<path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/>', c),
+  eyeOff: (c) => svg('<path d="M3 3l18 18"/><path d="M10.6 5.1A10.8 10.8 0 0 1 12 5c6.4 0 10 7 10 7a17 17 0 0 1-3.2 4.2M6.6 6.6C3.8 8.4 2 12 2 12s3.6 7 10 7c1.7 0 3.2-.5 4.5-1.2"/><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2"/>', c),
   list: (c) => svg('<path d="M9 6h11M9 12h11M9 18h11M4.5 6h.01M4.5 12h.01M4.5 18h.01"/>', c),
 };
 
