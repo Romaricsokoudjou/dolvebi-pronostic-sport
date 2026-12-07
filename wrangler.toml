@@ -1,0 +1,19 @@
+name = "dolvebi-pronostic-sport"
+main = "src/index.ts"
+compatibility_date = "2026-11-01"
+compatibility_flags = ["nodejs_compat"]
+
+[assets]
+directory = "./public"
+
+[vars]
+SITE_NAME = "Dolvebi Pronostic Sport"
+TELEGRAM_URL = "https://t.me/dolvebipronosticsport"
+TIMEZONE = "Africa/Douala"
+# Taux utilisé pour convertir le prix USD en XAF côté NotchPay
+USD_XAF_RATE = "600"
+
+# Secrets à définir avec `wrangler secret put` :
+# DATABASE_URL, ADMIN_PASSWORD, SESSION_SECRET, API_TOKEN,
+# NOTCHPAY_PUBLIC_KEY, NOTCHPAY_HASH_KEY,
+# NOWPAYMENTS_API_KEY, NOWPAYMENTS_IPN_SECRET
