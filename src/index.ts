@@ -4,7 +4,7 @@ import type { Env, Kind, Selection, Status } from './types';
 import * as DB from './db';
 import { pickLang, t as translate } from './i18n';
 import { todayIn, localToIso } from './time';
-import { layout, type Ctx } from './views/layout';
+import { layout, shiftDate, type Ctx } from './views/layout';
 import { homePage, historyPage, paymentReturnPage } from './views/pages';
 import * as Admin from './views/admin';
 import {
@@ -110,20 +110,27 @@ app.use('*', async (c, next) => {
 app.get('/', async (c) => {
   const ctx = await ctxOf(c);
   const today = todayIn(ctx.tz);
+  const asked = c.req.query('jour');
+  const maxDay = shiftDate(today, 1);
+  const day = asked && /^\d{4}-\d{2}-\d{2}$/.test(asked) && asked <= maxDay && asked >= '2024-01-01' ? asked : today;
+  const offer = (['free', 'vip'] as const).find((k) => k === c.req.query('offre'));
+  const sport = (c.req.query('sport') ?? '').slice(0, 30) || undefined;
   const [free, vip, history, stats, nextAt, settings, until] = await Promise.all([
-    DB.getVisibleTipsForDate(c.env, today, 'free'),
-    DB.getVisibleTipsForDate(c.env, today, 'vip'),
+    DB.getVisibleTipsForDate(c.env, day, 'free'),
+    DB.getVisibleTipsForDate(c.env, day, 'vip'),
     DB.getHistory(c.env, today, { page: 1, perPage: 8 }),
     DB.getStats(c.env, today),
     DB.getNextPublishAt(c.env, today),
     DB.getSettings(c.env),
     vipUntil(c, ctx),
   ]);
-  // Sans abonnement actif, le contenu des VIP du jour ne part jamais dans le HTML.
-  const vipSafe = until ? vip : vip.map((t) => ({ ...t, analysis: null, selections: t.selections.map(() => ({} as Selection)) }));
+  // Sans abonnement actif, le contenu des VIP du jour (et à venir) ne part jamais dans le HTML.
+  // Les journées passées restent visibles en entier : c'est l'historique.
+  const hide = !until && day >= today;
+  const vipSafe = hide ? vip.map((t) => ({ ...t, analysis: null, selections: t.selections.map((s) => ({ sport: s.sport } as Selection)) })) : vip;
   const err = c.req.query('erreur');
   return c.html(homePage(ctx, {
-    today, free, vip: vipSafe, until, history: history.tips, stats, nextAt, pay: payOptions(c.env),
+    today, day, offer, sport, free, vip: vipSafe, until, history: history.tips, stats, nextAt, pay: payOptions(c.env),
     price: Number(settings.vip_price_usd ?? 30), days: Number(settings.vip_period_days ?? 30),
     error: err ? (err === 'email' ? ctx.tr.invalid_email : ctx.tr.pay_unavailable) : undefined,
   }).toString());

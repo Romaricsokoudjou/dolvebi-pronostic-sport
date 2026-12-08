@@ -16,7 +16,7 @@ function adminLayout(title: string, body: Raw, opts: { nav?: boolean } = { nav: 
 <title>${title} | Administration Dolvebi</title>
 <link rel="icon" href="/img/ball.png">
 <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/css/app.css?v=6">
+<link rel="stylesheet" href="/css/app.css?v=7">
 </head><body>
 <header class="top"><div class="wrap">
   <a class="brand" href="/admin"><img class="brand-mark" src="/img/ball.png" alt="" width="34" height="34">

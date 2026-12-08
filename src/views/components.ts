@@ -214,3 +214,69 @@ export function pwInput(o: { id: string; autocomplete: string; minlength?: numbe
     <button type="button" class="pw-toggle" aria-label="${o.show}" aria-pressed="false" data-show="${o.show}" data-hide="${o.hide}" onclick="${toggle}">${icon.eye('ic pw-eye')}${icon.eyeOff('ic pw-eye-off')}</button>
   </div>`;
 }
+
+export const SPORT_LABEL: Record<string, Record<string, string>> = {
+  football: { fr: 'Football', en: 'Football', es: 'Fútbol', pt: 'Futebol' },
+  basketball: { fr: 'Basketball', en: 'Basketball', es: 'Baloncesto', pt: 'Basquetebol' },
+  tennis: { fr: 'Tennis', en: 'Tennis', es: 'Tenis', pt: 'Ténis' },
+  handball: { fr: 'Handball', en: 'Handball', es: 'Balonmano', pt: 'Andebol' },
+  volleyball: { fr: 'Volleyball', en: 'Volleyball', es: 'Voleibol', pt: 'Voleibol' },
+  rugby: { fr: 'Rugby', en: 'Rugby', es: 'Rugby', pt: 'Râguebi' },
+  hockey: { fr: 'Hockey', en: 'Hockey', es: 'Hockey', pt: 'Hóquei' },
+  autre: { fr: 'Autre', en: 'Other', es: 'Otro', pt: 'Outro' },
+};
+export const sportLabel = (ctx: Ctx, s: string) => SPORT_LABEL[s]?.[ctx.lang] ?? s;
+
+function tableRow(ctx: Ctx, s: Selection, showResult: boolean) {
+  return html`<tr class="${showResult ? s.result : ''}">
+    <td class="c-time"><b>${timeOf(ctx, s.kickoff)}</b><small>${sportLabel(ctx, s.sport)}</small></td>
+    <td class="c-comp">${s.competition}</td>
+    <td class="c-match"><span>${s.home_team}</span><em>VS</em><span>${s.away_team}</span></td>
+    <td class="c-pick"><small>${marketLabel(ctx.lang, s.market)}</small><b>${pickLabel(ctx.lang, s.market, s.pick, s.home_team, s.away_team)}</b></td>
+    <td class="c-odds"><span class="odd">${odds(s.odds)}</span></td>
+    <td class="c-res">${showResult ? html`<span class="res ${s.result}" title="${statusLabel(ctx, s.result)}">${statusIcon(s.result)}</span>` : html`<span class="res pending" title="${statusLabel(ctx, 'pending')}">${statusIcon('pending')}</span>`}</td>
+  </tr>`;
+}
+
+/** Combiné présenté en tableau (heure, compétition, match, pronostic, cote, résultat). */
+export function comboTable(ctx: Ctx, tip: Tip, o: { locked?: boolean } = {}) {
+  const { tr } = ctx;
+  const isVip = tip.kind === 'vip';
+  const showResult = tip.status !== 'pending' || tip.selections.some((s) => s.result !== 'pending');
+  const rows = o.locked
+    ? Array.from({ length: Math.max(1, tip.selections.length) }, () => tableRow(ctx, FAKE, false))
+    : bySchedule(tip.selections).map((s) => tableRow(ctx, s, showResult));
+  return html`<article class="combo ${tip.kind}${o.locked ? ' locked' : ''}" id="${isVip ? `vip-${tip.id}` : `tip-${tip.id}`}">
+    <header class="combo-head">
+      <span class="tip-badge ${tip.kind}">${isVip ? icon.crown() : icon.gift()}${isVip ? tr.badge_vip : tr.badge_free}</span>
+      <span class="combo-title">${tip.title || `${tip.selections.length} ${tr.matches}`}</span>
+      <span class="combo-total"><small>${tr.total_odds}</small><strong>${odds(tip.total_odds)}</strong></span>
+      ${o.locked ? html`<span class="pill void">${icon.lock()}${tr.badge_vip}</span>` : pill(ctx, tip.status)}
+    </header>
+    <div class="ptable-wrap">
+      <table class="ptable${o.locked ? ' blur' : ''}" ${o.locked ? raw('aria-hidden="true"') : ''}>
+        <thead><tr><th>${tr.col_time}</th><th>${tr.col_comp}</th><th>${tr.col_match}</th><th>${tr.col_pick}</th><th>${tr.col_odds}</th><th>${tr.col_result}</th></tr></thead>
+        <tbody>${rows}</tbody>
+      </table>
+      ${o.locked ? html`<div class="lock-over">
+        <span class="lock-circle">${icon.lock()}</span>
+        <p>${tr.locked_text}</p>
+        <a class="btn btn-gold btn-sm" href="#abonnement">${icon.crown()}${tr.hero_cta_vip}</a>
+      </div>` : ''}
+    </div>
+    ${!o.locked && tip.analysis ? html`<details class="crit"><summary>${icon.target()}${tr.see_analysis}</summary><p>${tip.analysis}</p></details>` : ''}
+  </article>`;
+}
+
+/** Carte compacte d'un résultat passé. */
+export function resultCard(ctx: Ctx, tip: Tip) {
+  const { tr } = ctx;
+  const isVip = tip.kind === 'vip';
+  const first = bySchedule(tip.selections)[0];
+  const summary = tip.title || (first ? `${first.home_team} - ${first.away_team}${tip.selections.length > 1 ? ` +${tip.selections.length - 1}` : ''}` : '');
+  return html`<a class="res-card ${tip.status}" href="/?jour=${tip.tip_date}#pronostics">
+    <span class="kind-dot ${tip.kind}">${isVip ? icon.crown() : icon.gift()}</span>
+    <span class="rc-main"><b>${summary}</b><small>${longDate(ctx, tip.tip_date)} · ${tip.selections.length} ${tr.matches}</small></span>
+    <span class="rc-side"><strong>${odds(tip.total_odds)}</strong>${pill(ctx, tip.status)}</span>
+  </a>`;
+}
