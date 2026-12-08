@@ -225,11 +225,20 @@ app.post('/compte/inscription', async (c) => {
   const next = c.req.query('suite');
   if (!isEmail(email)) return c.html(authPage(ctx, 'signup', { error: ctx.tr.invalid_email, email, next }).toString(), 422);
   if (password.length < 8 || password.length > 200) return c.html(authPage(ctx, 'signup', { error: ctx.tr.err_pw, email, next }).toString(), 422);
+  if (c.env.ADMIN_EMAIL && email === c.env.ADMIN_EMAIL.trim().toLowerCase()) {
+    return c.html(authPage(ctx, 'login', { error: ctx.tr.err_exists, email, next }).toString(), 409);
+  }
   const user = await DB.createUser(c.env, email, await hashPassword(password));
   if (!user) return c.html(authPage(ctx, 'login', { error: ctx.tr.err_exists, email, next }).toString(), 409);
   await setUserCookie(c, user.id);
   return c.redirect(nextUrl(c), 303);
 });
+
+async function setAdminCookie(c: Context<{ Bindings: Env }>) {
+  setCookie(c, ADMIN_COOKIE, await createSession(c.env), {
+    path: '/', httpOnly: true, sameSite: 'Strict', secure: new URL(c.req.url).protocol === 'https:', maxAge: 12 * 3600,
+  });
+}
 
 app.get('/compte/connexion', async (c) => {
   const ctx = await ctxOf(c);
@@ -242,6 +251,11 @@ app.post('/compte/connexion', async (c) => {
   const body = await c.req.parseBody();
   const email = String(body.email ?? '').trim().toLowerCase();
   const password = String(body.password ?? '');
+  // Les identifiants de l'administrateur, saisis ici, ouvrent directement son portail.
+  if (await checkAdminLogin(c.env, email, password)) {
+    await setAdminCookie(c);
+    return c.redirect('/admin', 303);
+  }
   const user = isEmail(email) ? await DB.findUserByEmail(c.env, email) : null;
   if (!user || !(await verifyPassword(password, user.password_hash))) {
     await new Promise((r) => setTimeout(r, 600));
@@ -393,9 +407,7 @@ admin.post('/login', async (c) => {
     await new Promise((r) => setTimeout(r, 800));
     return c.html(Admin.loginPage('E-mail ou mot de passe incorrect.').toString(), 401);
   }
-  setCookie(c, ADMIN_COOKIE, await createSession(c.env), {
-    path: '/', httpOnly: true, sameSite: 'Strict', secure: new URL(c.req.url).protocol === 'https:', maxAge: 12 * 3600,
-  });
+  await setAdminCookie(c);
   return c.redirect('/admin', 303);
 });
 
